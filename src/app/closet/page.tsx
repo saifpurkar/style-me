@@ -115,6 +115,8 @@ export default function ClosetPage() {
   const [onlyNeedsTags, setOnlyNeedsTags] = useState(false);
   const [showBulk, setShowBulk] = useState(false);
   const [showForm, setShowForm] = useState(false);
+  // The Add form keeps everything except the photo and name behind a "Details" fold; the AI fills it in.
+  const [showDetails, setShowDetails] = useState(false);
   // The + button in the tab bar comes here as /closet?add=1 to open the Add form.
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("add") === "1") setShowForm(true);
@@ -186,7 +188,7 @@ export default function ClosetPage() {
       setFormality(s.formality);
       setWarmth(s.warmth ?? "");
       setRainReady(s.rain_ready);
-      setSuggestNote("AI filled these in from your photo. Check them before adding.");
+      setSuggestNote("Details filled in from your photo. Open Details to check them.");
     } catch {
       if (run === suggestRun.current) {
         setSuggestNote("Couldn't read that photo for suggestions. You can fill the fields in yourself.");
@@ -316,6 +318,7 @@ export default function ClosetPage() {
       if (libraryInputRef.current) libraryInputRef.current.value = "";
       setStatus("Added!");
       setShowForm(false);
+      setShowDetails(false);
       await loadItems();
     }
   };
@@ -449,6 +452,21 @@ export default function ClosetPage() {
   };
 
 
+  const detailsSummary =
+    occasions.length || formality.length
+      ? [
+          label(category) + (category === "accessory" && subcategory ? ` · ${label(subcategory)}` : ""),
+          occasions.map(label).join(", "),
+          formality.map(label).join(", "),
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : file
+        ? suggesting
+          ? "Filling in from your photo…"
+          : "Tap to say where you'd wear it"
+        : "Filled in automatically from your photo";
+
   const addPhotoTile =
     "flex flex-1 flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-ink/15 bg-cream px-3 py-4 text-xs font-semibold text-ink/70 transition hover:border-coral hover:text-coral";
 
@@ -567,6 +585,23 @@ export default function ClosetPage() {
               />
             </label>
 
+            <div className="sm:col-span-2">
+              <button
+                type="button"
+                onClick={() => setShowDetails((v) => !v)}
+                aria-expanded={showDetails}
+                className="flex w-full items-center justify-between gap-3 rounded-2xl bg-cream px-4 py-3 text-left"
+              >
+                <span className="min-w-0">
+                  <span className="block text-sm font-bold">Details</span>
+                  <span className="block truncate text-xs text-ink/60">{detailsSummary}</span>
+                </span>
+                <Icon name="chevron" className={`h-5 w-5 shrink-0 text-ink/50 transition ${showDetails ? "rotate-180" : ""}`} />
+              </button>
+            </div>
+
+            {showDetails && (
+              <>
             <label className="grid gap-1">
               <span className={labelCls}>Type</span>
               <select value={type} onChange={(e) => setType(e.target.value)} className={fieldCls}>
@@ -635,6 +670,8 @@ export default function ClosetPage() {
               onToggle={(f) => setFormality(toggleValue(formality, f))}
               className="sm:col-span-2"
             />
+              </>
+            )}
 
             <div className="sm:col-span-2">
               <button type="submit" className={`${primaryBtn} w-full sm:w-auto`}>Add to closet</button>

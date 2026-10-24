@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import {
-  Briefcase, Camera, Check, CloudRain, CloudSun, Coffee, Dumbbell, Heart, House, Images, LayoutGrid,
+  Briefcase, Camera, Check, ChevronDown, CloudRain, CloudSun, Coffee, Dumbbell, Heart, House, Images, LayoutGrid,
   Laptop, MirrorRound, PartyPopper, Pencil, Plane, Plus, RefreshCw, Search, Shirt, SportShoe, Sparkles,
   Tag, Trash2, TreePine, Upload, UserRound, Utensils, Watch, X,
 } from "lucide-react";
@@ -51,6 +51,7 @@ const ICONS = {
   trash: Trash2,
   edit: Pencil,
   search: Search,
+  chevron: ChevronDown,
   // occasions
   work: Briefcase,
   wfh: Laptop,

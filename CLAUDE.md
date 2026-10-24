@@ -88,7 +88,9 @@ Bottom
 
 - Polish step 1 (2026-10-19): readable names via `src/lib/labels.ts` (`label()`: "WFH", "Casual Hangout", "Top"), used for every dropdown, checkbox and chip; thin line icons in `src/components/Icon.tsx` (nav, Closet filters and photo buttons, Selfie buttons, Home cards, Weather). Next planned: a livelier palette and Closet-as-wardrobe-doors / Try-On-as-mirror / Outfit-on-hangers looks, after the user shares the example app they had in mind (not found in the project files). Those go beyond the design system above, so ask before applying.
 
-- Redesign v2 (2026-10-19, branch `redesign`, not merged to main until the user approves; say "go back to classic" to restore the tag `classic`): friendly cream/coral look on every screen, floating bottom tab bar, Home with "Where to?" circles, Closet with a photo-first card grid, pill filters and an add form that opens from the + button, Outfit with occasion circles and pill formality, Try-On/Selfie in an arched mirror. Tags renamed in the UI: "Needs tags" is now "Needs details". Google Play / public launch ideas are on hold: first make the app perfect.
+- Redesign v2 (2026-10-19, merged to main and live; say "go back to classic" to restore the tag `classic`): friendly cream/coral look on every screen, floating bottom tab bar, Home with "Where to?" circles, Closet with a photo-first card grid, pill filters and an add form that opens from the + button, Outfit with occasion circles and pill formality, Try-On/Selfie in an arched mirror. Tags renamed in the UI: "Needs tags" is now "Needs details". Google Play / public launch ideas are on hold: first make the app perfect.
+
+- Add form (2026-10-24): the Add form shows only the photo tiles and Name; Type, Category, Warmth, Rain-ready, Occasions and Formality sit behind a "Details" fold that shows a one-line summary (the AI fills it in from the photo).
 
 **Not done yet**
 Everything planned is built and live as of 2026-10-19. What remains is on the user's side or needs their decision:
