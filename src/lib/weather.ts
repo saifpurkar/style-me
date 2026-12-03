@@ -35,9 +35,18 @@ export function bandFor(feelsC: number): Band {
   return "cold";
 }
 
+export type Garment = "layer" | "top" | "bottom" | "footwear";
+
 // Which warmth levels suit each band, per kind of garment. Bottoms and shoes are
-// more forgiving than tops (jeans and sneakers work in most weather).
-export function allowedWarmth(band: Band, slot: "top" | "bottom" | "footwear"): readonly Warmth[] {
+// more forgiving than tops (jeans and sneakers work in most weather). "layered" means
+// a jacket is worn over the top, so the top itself can be lighter.
+export function allowedWarmth(band: Band, slot: Garment, layered = false): readonly Warmth[] {
+  if (slot === "layer") {
+    return { hot: ["light", "medium"], warm: ["light", "medium"], cool: ["medium", "heavy"], cold: ["heavy"] }[band] as readonly Warmth[];
+  }
+  if (slot === "top" && layered) {
+    return { hot: ["light"], warm: ["light", "medium"], cool: ["light", "medium"], cold: ["medium", "heavy"] }[band] as readonly Warmth[];
+  }
   if (slot === "top") {
     return { hot: ["light"], warm: ["light", "medium"], cool: ["medium", "heavy"], cold: ["heavy"] }[band] as readonly Warmth[];
   }
@@ -45,9 +54,9 @@ export function allowedWarmth(band: Band, slot: "top" | "bottom" | "footwear"): 
 }
 
 // An item with no warmth set fits any weather, so untagged items never disappear.
-export function fitsWeather(warmth: string | null | undefined, band: Band, slot: "top" | "bottom" | "footwear"): boolean {
+export function fitsWeather(warmth: string | null | undefined, band: Band, slot: Garment, layered = false): boolean {
   if (!warmth) return true;
-  return (allowedWarmth(band, slot) as readonly string[]).includes(warmth);
+  return (allowedWarmth(band, slot, layered) as readonly string[]).includes(warmth);
 }
 
 export const BAND_ADVICE: Record<Band, string> = {

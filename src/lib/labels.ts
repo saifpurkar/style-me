@@ -3,6 +3,7 @@
 
 const SPECIAL: Record<string, string> = {
   wfh: "WFH",
+  layer: "Jacket",
 };
 
 export function label(value: string): string {
@@ -27,6 +28,7 @@ export const TONES = {
 export type Tone = keyof typeof TONES;
 
 const OCCASION_TONE: Record<string, Tone> = {
+  home: "sand",
   work: "sky",
   wfh: "sky",
   dining: "peach",

@@ -34,9 +34,9 @@ category:
 
 subcategory: only for accessories (headgear, eyewear, watch, bracelet, belt, bag, socks, other). Use null for everything else.
 
-type: the closest of shirt, tee, pants, shorts, shoes, jacket, hoodie. Use accessory for accessories.
+type: the closest of shirt, tee, pants, shorts, shoes, jacket, hoodie. Use accessory for accessories. Use jacket only for outer layers worn over another top: jackets, coats, blazers, suit jackets, waistcoats. Sweatshirts and hoodies are hoodie; sweaters and kurtas are shirt; polos are tee.
 
-occasions: choose every occasion the item would realistically be worn for, from work, wfh, dining, date, casual_hangout, special_event, travel, outdoor, gym. Use gym only for athletic or workout wear. Be selective: a few honest choices beat listing everything.
+occasions: choose every occasion the item would realistically be worn for, from home, work, wfh, dining, date, casual_hangout, special_event, travel, outdoor, gym. Use home only for clear loungewear or sleepwear. Use gym only for athletic or workout wear. Be selective: a few honest choices beat listing everything.
 
 formality: choose every level the item suits, from casual, smart_casual, business_casual, formal. A plain tee is casual. An oxford shirt is casual and smart_casual. A suit jacket is business_casual and formal.
 

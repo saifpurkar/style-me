@@ -9,20 +9,22 @@ import Icon, { type IconName } from "@/components/Icon";
 import { TONES, label, occasionTone, type Tone } from "@/lib/labels";
 import { containerCls, fieldCls, h1Cls, h2Cls, linkBtn, mutedCls, outlineBtn, pageCls, panelCls, primaryBtn } from "@/lib/ui";
 import {
-  ACCESSORY_SLOTS,
   ALL_SLOTS,
   FORMALITY,
   OCCASIONS,
+  OPTIONAL_SLOTS,
   REQUIRED_SLOTS,
   canAutoSwap,
   candidatesFor,
   chosenItem,
-  isAccessorySlot,
+  isOptionalSlot,
   isSlot,
   nextCandidate,
   randomizeSelection,
+  slotOf,
+  usesFormality,
   weatherNotes,
-  type AccessorySlot,
+  type OptionalSlot,
   type Formality,
   type Occasion,
   type OutfitItem,
@@ -93,7 +95,7 @@ export default function OutfitPage() {
   const [occasion, setOccasion] = useState<Occasion>("casual_hangout");
   const [formality, setFormality] = useState<Formality>("casual");
   const [selection, setSelection] = useState<Selection>({});
-  const [dismissed, setDismissed] = useState<AccessorySlot[]>([]);
+  const [dismissed, setDismissed] = useState<OptionalSlot[]>([]);
   const [menuSlot, setMenuSlot] = useState<Slot | null>(null);
   const [hydrated, setHydrated] = useState(false);
 
@@ -104,7 +106,7 @@ export default function OutfitPage() {
   const [unit, setUnit] = useState<Unit>("C");
   const [weatherOn, setWeatherOn] = useState(true);
 
-  const showFormality = occasion !== "gym";
+  const showFormality = usesFormality(occasion);
 
   // Remembered weather settings (place, units, on/off).
   useEffect(() => {
@@ -161,7 +163,7 @@ export default function OutfitPage() {
   useEffect(() => {
     try {
       let nextSelection: Selection = {};
-      let nextDismissed: AccessorySlot[] = [];
+      let nextDismissed: OptionalSlot[] = [];
 
       const raw = sessionStorage.getItem(STATE_KEY);
       if (raw) {
@@ -174,7 +176,7 @@ export default function OutfitPage() {
           }
         }
         if (Array.isArray(saved.dismissed)) {
-          nextDismissed = saved.dismissed.filter((s: string): s is AccessorySlot => isAccessorySlot(s));
+          nextDismissed = saved.dismissed.filter((s: string): s is OptionalSlot => isOptionalSlot(s));
         }
       }
 
@@ -224,7 +226,7 @@ export default function OutfitPage() {
 
       const { data: rawItems, error } = await supabase
         .from("items")
-        .select("id,name,category,subcategory,occasions,formality,warmth,rain_ready,image_path,created_at")
+        .select("id,name,type,category,subcategory,occasions,formality,warmth,rain_ready,image_path,created_at")
         .order("created_at", { ascending: false });
 
       if (error) {
@@ -259,20 +261,26 @@ export default function OutfitPage() {
 
   const slotInfo = useMemo(() => {
     const info = {} as Record<Slot, { candidates: ItemWithUrl[]; current: ItemWithUrl | undefined }>;
+    // ALL_SLOTS starts with the jacket, so the top can be chosen to suit what goes over it.
     for (const slot of ALL_SLOTS) {
-      const candidates = candidatesFor(items, slot, occasion, formality, cond);
+      const over = slot === "top" && !dismissed.includes("layer") ? info.layer.current : undefined;
+      const candidates = candidatesFor(items, slot, occasion, formality, cond, over);
       info[slot] = { candidates, current: chosenItem(items, slot, selection, candidates) };
     }
     return info;
     // cond is rebuilt each render, so depend on what it is made of
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, occasion, formality, selection, cond?.band, cond?.wet]);
+  }, [items, occasion, formality, selection, dismissed, cond?.band, cond?.wet]);
 
   const missingRequired = REQUIRED_SLOTS.filter((slot) => !slotInfo[slot].current);
   // Main garments where the weather couldn't be honoured, so we are showing other matches.
-  const fellBackSlots = REQUIRED_SLOTS.filter((slot) => weatherNotes(items, slot, occasion, formality, cond).warmth);
-  const noRainSlots = REQUIRED_SLOTS.filter((slot) => weatherNotes(items, slot, occasion, formality, cond).rain);
-  const dismissedSlots = ACCESSORY_SLOTS.filter((slot) => dismissed.includes(slot) && slotInfo[slot].current);
+  const wornJacket = dismissed.includes("layer") ? undefined : slotInfo.layer.current;
+  const notesFor = (slot: Slot) => weatherNotes(items, slot, occasion, formality, cond, slot === "top" ? wornJacket : undefined);
+  const fellBackSlots = REQUIRED_SLOTS.filter((slot) => notesFor(slot).warmth);
+  const noRainSlots = REQUIRED_SLOTS.filter((slot) => notesFor(slot).rain);
+  const dismissedSlots = OPTIONAL_SLOTS.filter((slot) => dismissed.includes(slot) && slotInfo[slot].current);
+  // No jacket is being suggested (for example because it is warm), but one can still be added.
+  const canAddJacket = !slotInfo.layer.current && !dismissed.includes("layer") && items.some((it) => slotOf(it) === "layer");
 
   const autoSwap = (slot: Slot) => {
     const { candidates, current } = slotInfo[slot];
@@ -286,12 +294,12 @@ export default function OutfitPage() {
     router.push(`/closet?pick=${slot}`);
   };
 
-  const dismissSlot = (slot: AccessorySlot) => {
+  const dismissSlot = (slot: OptionalSlot) => {
     setMenuSlot(null);
     setDismissed((d) => (d.includes(slot) ? d : [...d, slot]));
   };
 
-  const restoreSlot = (slot: AccessorySlot) => {
+  const restoreSlot = (slot: OptionalSlot) => {
     setDismissed((d) => d.filter((s) => s !== slot));
   };
 
@@ -307,19 +315,19 @@ export default function OutfitPage() {
   const card = (slot: Slot) => {
     const { candidates, current } = slotInfo[slot];
     if (!current) return null;
-    if (isAccessorySlot(slot) && dismissed.includes(slot)) return null;
+    if (isOptionalSlot(slot) && dismissed.includes(slot)) return null;
     return (
       <OutfitCard
         key={slot}
         slot={slot}
         item={current}
-        hang={slot === "top" || slot === "bottom"}
+        hang={slot === "layer" || slot === "top" || slot === "bottom"}
         menuOpen={menuSlot === slot}
         canAuto={canAutoSwap(candidates, current.id)}
         onToggleMenu={() => setMenuSlot((m) => (m === slot ? null : slot))}
         onAutoSwap={() => autoSwap(slot)}
         onChoose={() => chooseFromCloset(slot)}
-        onDismiss={isAccessorySlot(slot) ? () => dismissSlot(slot) : undefined}
+        onDismiss={isOptionalSlot(slot) ? () => dismissSlot(slot) : undefined}
       />
     );
   };
@@ -422,6 +430,17 @@ export default function OutfitPage() {
             <div className="mt-5 flex flex-col items-center gap-4 rounded-[28px] bg-white p-4 soft-shadow sm:p-6">
               {card("headgear")}
               {card("eyewear")}
+              {card("layer")}
+              {canAddJacket && (
+                <button
+                  type="button"
+                  onClick={() => chooseFromCloset("layer")}
+                  className="inline-flex items-center gap-1 rounded-full bg-sky px-3 py-1.5 text-xs font-semibold text-sky-ink"
+                >
+                  <Icon name="add" className="h-3 w-3" strokeWidth={2.6} />
+                  Add a jacket
+                </button>
+              )}
 
               <div className="flex items-start justify-center gap-2 sm:gap-4">
                 {card("watch")}
@@ -475,6 +494,7 @@ export default function OutfitPage() {
 }
 
 const SLOT_ICON: Record<Slot, IconName> = {
+  layer: "top",
   headgear: "accessory",
   eyewear: "accessory",
   watch: "accessory",
@@ -486,6 +506,7 @@ const SLOT_ICON: Record<Slot, IconName> = {
   footwear: "footwear",
 };
 const SLOT_TONE: Record<Slot, Tone> = {
+  layer: "sky",
   headgear: "mint",
   eyewear: "mint",
   watch: "mint",

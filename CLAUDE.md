@@ -37,22 +37,25 @@ Goal: simple, warm, easy to use on a phone, ready for the public. Inspired by ap
 `items` table — columns to add/confirm:
 - `category`: enum('top','bottom','footwear','accessory')
 - `subcategory`: text, nullable — only used when category='accessory'. Values: 'headgear','eyewear','watch','bracelet','belt','bag','socks','other'
-- `occasions`: text[] — allowed values: work, wfh, dining, date, casual_hangout, special_event, travel, outdoor, gym
+- `occasions`: text[] — allowed values: home, work, wfh, dining, date, casual_hangout, special_event, travel, outdoor, gym (home and gym ignore formality)
 - `formality`: text[] — allowed values: casual, smart_casual, business_casual, formal
+- Jackets: an item with `category`='top' and `type`='jacket' is a layer worn OVER a top (outfit slot `layer`, shown as "Jacket"). It never fills the top slot. The Closet edit form has a "Jacket or blazer" checkbox.
 
-`outfit_items` table: `outfit_id`, `item_id`, `slot` — slot is one of: headgear, eyewear, watch, top, bracelet, belt, bottom, footwear, bag
+`outfit_items` table: `outfit_id`, `item_id`, `slot` — slot is one of: headgear, eyewear, layer, watch, top, bracelet, belt, bottom, footwear, bag
 
 ## Outfit screen — flat-lay layout order (top to bottom)
 ```
 Headgear
 Eyewear
+Jacket
 (Watch)   Top   (Bracelet)
 Belt
 Bottom
 (Footwear)   (Bag)
 ```
 - Required slots (top, bottom, footwear): Swap button only, no dismiss.
-- Optional/accessory slots (headgear, eyewear, watch, bracelet, belt, bag): Swap + dismiss (×).
+- Optional slots (jacket, headgear, eyewear, watch, bracelet, belt, bag): Swap + dismiss (×).
+- With weather on, a jacket is suggested only when cool/cold, wet (rain-ready), or the dress code is formal (never a heavy coat in warm weather). Otherwise an "Add a jacket" chip lets the user pick one.
 - "Swap" on any slot offers two modes: Auto-Swap (cycles to next match automatically) or Choose from Closet (opens Closet screen filtered to that category/subcategory as a picker).
 - A separate "Swap Entire Outfit" action regenerates all slots at once.
 - If a *required* slot has no matching item, show which slot is missing rather than a blank or broken state. Accessory slots with no match are simply omitted, no message needed.

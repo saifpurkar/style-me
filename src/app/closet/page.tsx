@@ -6,7 +6,7 @@ import NavBar from "@/components/NavBar";
 import { useRouter } from "next/navigation";
 import { uploadItemPhoto } from "@/lib/photos";
 import BulkUpload from "@/components/BulkUpload";
-import { isSlot, slotOf, type Slot } from "@/lib/outfit";
+import { OCCASIONS, isSlot, slotOf, type Slot } from "@/lib/outfit";
 import { shrinkToJpegBase64 } from "@/lib/image";
 import type { TagSuggestion } from "@/lib/tagging";
 import { chipCls, containerCls, fieldCls, h1Cls, h2Cls, labelCls, linkBtn, mutedCls, outlineBtn, pageCls, panelCls, primaryBtn } from "@/lib/ui";
@@ -34,7 +34,6 @@ type ItemWithUrl = Item & { image_url?: string | null };
 
 const CATEGORIES = ["top", "bottom", "footwear", "accessory"] as const;
 const SUBCATEGORIES = ["headgear", "eyewear", "watch", "bracelet", "belt", "bag", "socks", "other"] as const;
-const OCCASIONS = ["work", "wfh", "dining", "date", "casual_hangout", "special_event", "travel", "outdoor", "gym"] as const;
 const FORMALITY = ["casual", "smart_casual", "business_casual", "formal"] as const;
 
 function toggleValue(arr: string[], val: string): string[] {
@@ -149,6 +148,7 @@ export default function ClosetPage() {
   // for per-item tag editing
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editCategory, setEditCategory] = useState<string>("top");
+  const [editType, setEditType] = useState<string>("shirt");
   const [editSubcategory, setEditSubcategory] = useState<string>("");
   const [editOccasions, setEditOccasions] = useState<string[]>([]);
   const [editFormality, setEditFormality] = useState<string[]>([]);
@@ -390,6 +390,7 @@ export default function ClosetPage() {
   const startEdit = (it: ItemWithUrl) => {
     setEditingId(it.id);
     setEditCategory(it.category || "top");
+    setEditType(it.type);
     setEditSubcategory(it.subcategory || "");
     setEditOccasions(it.occasions || []);
     setEditFormality(it.formality || []);
@@ -433,6 +434,7 @@ export default function ClosetPage() {
       .from("items")
       .update({
         category: editCategory || null,
+        type: editType,
         subcategory: editCategory === "accessory" ? (editSubcategory || null) : null,
         occasions: editOccasions.length ? editOccasions : null,
         formality: editFormality.length ? editFormality : null,
@@ -783,6 +785,18 @@ export default function ClosetPage() {
                           <option key={c} value={c}>{label(c)}</option>
                         ))}
                       </select>
+
+                      {editCategory === "top" && (
+                        <label className="flex items-center gap-2 text-sm font-medium">
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 accent-coral"
+                            checked={editType === "jacket"}
+                            onChange={(e) => setEditType(e.target.checked ? "jacket" : it.type === "jacket" ? "shirt" : it.type)}
+                          />
+                          Jacket or blazer (worn over a top)
+                        </label>
+                      )}
 
                       {editCategory === "accessory" && (
                         <select

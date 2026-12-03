@@ -1,11 +1,16 @@
 // Pure outfit logic (no React, no Supabase) so it can be tested on its own.
 import { fitsWeather, type Conditions } from "@/lib/weather";
 
-export const OCCASIONS = ["work", "wfh", "dining", "date", "casual_hangout", "special_event", "travel", "outdoor", "gym"] as const;
+export const OCCASIONS = ["home", "work", "wfh", "dining", "date", "casual_hangout", "special_event", "travel", "outdoor", "gym"] as const;
 export type Occasion = (typeof OCCASIONS)[number];
 
 export const FORMALITY = ["casual", "smart_casual", "business_casual", "formal"] as const;
 export type Formality = (typeof FORMALITY)[number];
+
+// Home and gym clothes aren't sorted by how dressed up they are.
+export function usesFormality(occasion: Occasion): boolean {
+  return occasion !== "home" && occasion !== "gym";
+}
 
 export const REQUIRED_SLOTS = ["top", "bottom", "footwear"] as const;
 export type RequiredSlot = (typeof REQUIRED_SLOTS)[number];
@@ -15,12 +20,22 @@ export type RequiredSlot = (typeof REQUIRED_SLOTS)[number];
 export const ACCESSORY_SLOTS = ["headgear", "eyewear", "watch", "bracelet", "belt", "bag"] as const;
 export type AccessorySlot = (typeof ACCESSORY_SLOTS)[number];
 
-export type Slot = RequiredSlot | AccessorySlot;
+// Optional slots can be removed from an outfit: the jacket ("layer") worn over the
+// top, and the accessories.
+export const OPTIONAL_SLOTS = ["layer", ...ACCESSORY_SLOTS] as const;
+export type OptionalSlot = (typeof OPTIONAL_SLOTS)[number];
 
-export const ALL_SLOTS: readonly Slot[] = [...REQUIRED_SLOTS, ...ACCESSORY_SLOTS];
+export type Slot = RequiredSlot | OptionalSlot;
+
+// The jacket comes first because what is picked for it affects the choice of top.
+export const ALL_SLOTS: readonly Slot[] = ["layer", ...REQUIRED_SLOTS, ...ACCESSORY_SLOTS];
 
 export function isAccessorySlot(slot: string): slot is AccessorySlot {
   return (ACCESSORY_SLOTS as readonly string[]).includes(slot);
+}
+
+export function isOptionalSlot(slot: string): slot is OptionalSlot {
+  return (OPTIONAL_SLOTS as readonly string[]).includes(slot);
 }
 
 export function isSlot(slot: string): slot is Slot {
@@ -30,6 +45,7 @@ export function isSlot(slot: string): slot is Slot {
 export type OutfitItem = {
   id: string;
   category: string | null;
+  type?: string | null;
   subcategory: string | null;
   occasions: string[] | null;
   formality: string[] | null;
@@ -42,9 +58,9 @@ export type OutfitItem = {
 export type Selection = Partial<Record<Slot, string>>;
 
 export function slotOf(item: OutfitItem): Slot | null {
-  if (item.category === "top" || item.category === "bottom" || item.category === "footwear") {
-    return item.category;
-  }
+  // A jacket is worn over a top, so it never fills the top slot.
+  if (item.category === "top") return item.type === "jacket" ? "layer" : "top";
+  if (item.category === "bottom" || item.category === "footwear") return item.category;
   if (item.category === "accessory" && item.subcategory && isAccessorySlot(item.subcategory)) {
     return item.subcategory;
   }
@@ -53,8 +69,7 @@ export function slotOf(item: OutfitItem): Slot | null {
 
 export function matchesFilter(item: OutfitItem, occasion: Occasion, formality: Formality): boolean {
   if (!item.occasions?.includes(occasion)) return false;
-  // Gym has no formality, so it is not filtered on.
-  if (occasion !== "gym" && !item.formality?.includes(formality)) return false;
+  if (usesFormality(occasion) && !item.formality?.includes(formality)) return false;
   return true;
 }
 
@@ -67,23 +82,43 @@ function weatherSlot(slot: Slot): slot is RequiredSlot {
 // (and reported) if it would leave the slot empty:
 //  - warmth: items too light or too heavy for the temperature are left out;
 //  - rain: when it is wet, tops and footwear must be rain-ready.
-function narrow<T extends OutfitItem>(matching: T[], slot: Slot, cond: Conditions | null) {
+// "over" is the jacket worn on top, if any: the top underneath can then be lighter,
+// and a rain-ready jacket means the top doesn't need to be.
+function narrow<T extends OutfitItem>(matching: T[], slot: Slot, cond: Conditions | null, over?: OutfitItem) {
   if (!cond || !weatherSlot(slot) || matching.length === 0) {
     return { pool: matching, warmthFellBack: false, rainFellBack: false };
   }
 
   let pool = matching;
-  const warm = pool.filter((it) => fitsWeather(it.warmth, cond.band, slot));
+  const warm = pool.filter((it) => fitsWeather(it.warmth, cond.band, slot, !!over));
   const warmthFellBack = warm.length === 0;
   if (!warmthFellBack) pool = warm;
 
   let rainFellBack = false;
-  if (cond.wet && (slot === "top" || slot === "footwear")) {
+  if (cond.wet && (slot === "footwear" || (slot === "top" && !over?.rain_ready))) {
     const dry = pool.filter((it) => it.rain_ready);
     rainFellBack = dry.length === 0;
     if (!rainFellBack) pool = dry;
   }
   return { pool, warmthFellBack, rainFellBack };
+}
+
+// A jacket is only suggested when there is a reason for one: it is cool, it is wet,
+// or the dress code is formal. Without weather information, any matching one is offered.
+function narrowLayer<T extends OutfitItem>(matching: T[], formal: boolean, cond: Conditions | null): T[] {
+  if (!cond) return matching;
+  const preferDry = (pool: T[]) => {
+    const dry = cond.wet ? pool.filter((it) => it.rain_ready) : [];
+    return dry.length > 0 ? dry : pool;
+  };
+  if (cond.band === "cool" || cond.band === "cold") {
+    const warm = matching.filter((it) => fitsWeather(it.warmth, cond.band, "layer"));
+    return preferDry(warm.length > 0 ? warm : matching);
+  }
+  // Warm or hot: never a heavy coat.
+  const light = matching.filter((it) => fitsWeather(it.warmth, cond.band, "layer"));
+  if (formal) return preferDry(light);
+  return cond.wet ? light.filter((it) => it.rain_ready) : [];
 }
 
 // Every item that fits this slot and the chosen occasion/formality, in the order given,
@@ -93,10 +128,12 @@ export function candidatesFor<T extends OutfitItem>(
   slot: Slot,
   occasion: Occasion,
   formality: Formality,
-  cond: Conditions | null = null
+  cond: Conditions | null = null,
+  over?: OutfitItem
 ): T[] {
   const matching = items.filter((it) => slotOf(it) === slot && matchesFilter(it, occasion, formality));
-  return narrow(matching, slot, cond).pool;
+  if (slot === "layer") return narrowLayer(matching, usesFormality(occasion) && formality === "formal", cond);
+  return narrow(matching, slot, cond, over).pool;
 }
 
 // Where the weather couldn't be honoured for a slot, so the screen can say so.
@@ -105,10 +142,11 @@ export function weatherNotes<T extends OutfitItem>(
   slot: Slot,
   occasion: Occasion,
   formality: Formality,
-  cond: Conditions | null
+  cond: Conditions | null,
+  over?: OutfitItem
 ): { warmth: boolean; rain: boolean } {
   const matching = items.filter((it) => slotOf(it) === slot && matchesFilter(it, occasion, formality));
-  const { warmthFellBack, rainFellBack } = narrow(matching, slot, cond);
+  const { warmthFellBack, rainFellBack } = narrow(matching, slot, cond, over);
   return { warmth: warmthFellBack, rain: rainFellBack };
 }
 
@@ -148,12 +186,15 @@ export function randomizeSelection<T extends OutfitItem>(
   cond: Conditions | null = null
 ): Selection {
   const next: Selection = {};
+  let over: T | undefined;
   for (const slot of ALL_SLOTS) {
-    const candidates = candidatesFor(items, slot, occasion, formality, cond);
+    const candidates = candidatesFor(items, slot, occasion, formality, cond, slot === "top" ? over : undefined);
     if (candidates.length === 0) continue;
     const showing = chosenItem(items, slot, current, candidates);
     const options = candidates.length > 1 ? candidates.filter((c) => c.id !== showing?.id) : candidates;
-    next[slot] = options[Math.floor(rng() * options.length)].id;
+    const picked = options[Math.floor(rng() * options.length)];
+    next[slot] = picked.id;
+    if (slot === "layer") over = picked;
   }
   return next;
 }

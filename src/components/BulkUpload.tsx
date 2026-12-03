@@ -68,6 +68,8 @@ export default function BulkUpload({ onDone }: { onDone: () => void }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [running, setRunning] = useState(false);
   const [message, setMessage] = useState("");
+  // A photo can't show where something is worn, so a batch of home clothes is marked by hand.
+  const [homeClothes, setHomeClothes] = useState(false);
 
   const update = (id: number, patch: Partial<Row>) =>
     setRows((current) => current.map((r) => (r.id === id ? { ...r, ...patch } : r)));
@@ -124,8 +126,8 @@ export default function BulkUpload({ onDone }: { onDone: () => void }) {
       season: null,
       category: suggestion?.category ?? null,
       subcategory: suggestion?.subcategory ?? null,
-      occasions: suggestion?.occasions.length ? suggestion.occasions : null,
-      formality: suggestion?.formality.length ? suggestion.formality : null,
+      occasions: homeClothes ? ["home"] : suggestion?.occasions.length ? suggestion.occasions : null,
+      formality: homeClothes ? ["casual"] : suggestion?.formality.length ? suggestion.formality : null,
       warmth: suggestion?.warmth ?? null,
       rain_ready: suggestion?.rain_ready ?? false,
     });
@@ -186,6 +188,17 @@ export default function BulkUpload({ onDone }: { onDone: () => void }) {
         Choose as many photos as you like, one item per photo. Each is tagged by AI and saved to your closet. If the AI
         can&apos;t tag one, it is still saved and marked so you can find it with the &quot;Needs details&quot; filter.
       </p>
+
+      <label className="flex items-center gap-2 text-sm font-medium">
+        <input
+          type="checkbox"
+          className="h-4 w-4 accent-coral"
+          checked={homeClothes}
+          disabled={running}
+          onChange={(e) => setHomeClothes(e.target.checked)}
+        />
+        These are home clothes (suggest them for Home only)
+      </label>
 
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className={outlineBtn} onClick={() => inputRef.current?.click()} disabled={running}>

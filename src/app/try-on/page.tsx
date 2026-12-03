@@ -11,26 +11,30 @@ import { containerCls, h1Cls, linkBtn, mutedCls, pageCls, panelCls, primaryBtn }
 type Item = {
   id: string;
   name: string;
+  type: string | null;
   category: string | null;
   image_path: string | null;
 };
 
 type ItemWithUrl = Item & { image_url?: string | null };
 
-type Slot = "top" | "bottom" | "shoes";
+type Slot = "top" | "layer" | "bottom" | "shoes";
 
 // Which item category fills each try-on slot.
 const SLOT_CATEGORY: Record<Slot, string> = {
   top: "top",
+  layer: "top",
   bottom: "bottom",
   shoes: "footwear",
 };
 
-const SLOT_LABEL: Record<Slot, string> = { top: "Top", bottom: "Bottom", shoes: "Shoes" };
+const SLOT_LABEL: Record<Slot, string> = { top: "Top", layer: "Jacket", bottom: "Bottom", shoes: "Shoes" };
 
 // Rough vertical placement + size for each overlay slot, as a % of the selfie frame.
 const OVERLAY_STYLE: Record<Slot, React.CSSProperties> = {
   top: { top: "18%", left: "20%", width: "60%", height: "34%" },
+  // Listed after the top, so the jacket is drawn over it.
+  layer: { top: "17%", left: "17%", width: "66%", height: "37%" },
   bottom: { top: "50%", left: "24%", width: "52%", height: "32%" },
   shoes: { top: "82%", left: "30%", width: "40%", height: "14%" },
 };
@@ -43,6 +47,7 @@ export default function TryOnPage() {
   const [items, setItems] = useState<ItemWithUrl[]>([]);
   const [selected, setSelected] = useState<Record<Slot, string | null>>({
     top: null,
+    layer: null,
     bottom: null,
     shoes: null,
   });
@@ -76,7 +81,7 @@ export default function TryOnPage() {
 
       const { data: rawItems, error: iErr } = await supabase
         .from("items")
-        .select("id,name,category,image_path")
+        .select("id,name,type,category,image_path")
         .order("created_at", { ascending: false });
 
       if (iErr) {
@@ -100,10 +105,13 @@ export default function TryOnPage() {
   }, []);
 
   const itemsBySlot = useMemo(() => {
-    const grouped: Record<Slot, ItemWithUrl[]> = { top: [], bottom: [], shoes: [] };
+    const grouped: Record<Slot, ItemWithUrl[]> = { top: [], layer: [], bottom: [], shoes: [] };
     for (const it of items) {
       for (const slot of SLOTS) {
-        if (it.category === SLOT_CATEGORY[slot]) grouped[slot].push(it);
+        if (it.category !== SLOT_CATEGORY[slot]) continue;
+        // Jackets have their own row; they are not offered as tops.
+        if (it.category === "top" && (it.type === "jacket") !== (slot === "layer")) continue;
+        grouped[slot].push(it);
       }
     }
     return grouped;
@@ -124,7 +132,7 @@ export default function TryOnPage() {
     <main className={pageCls}>
       <div className={containerCls}>
         <h1 className={h1Cls}>Try it on</h1>
-        <p className={`${mutedCls} mt-0.5`}>Pick a top, bottom and shoes to preview over your selfie.</p>
+        <p className={`${mutedCls} mt-0.5`}>Pick a top, bottom and shoes (and a jacket if you like) to preview over your selfie.</p>
 
         {status && (
           <p className="mt-4 rounded-2xl bg-sand px-4 py-2.5 text-sm font-medium text-sand-ink" role="status">
@@ -228,5 +236,5 @@ export default function TryOnPage() {
   );
 }
 
-const SLOT_ICON: Record<Slot, IconName> = { top: "top", bottom: "bottom", shoes: "footwear" };
-const SLOT_TONE: Record<Slot, Tone> = { top: "sky", bottom: "lilac", shoes: "peach" };
+const SLOT_ICON: Record<Slot, IconName> = { top: "top", layer: "top", bottom: "bottom", shoes: "footwear" };
+const SLOT_TONE: Record<Slot, Tone> = { top: "sky", layer: "sky", bottom: "lilac", shoes: "peach" };
