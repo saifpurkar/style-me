@@ -1,0 +1,2 @@
+# model files must never have line endings rewritten
+*.onnx binary
