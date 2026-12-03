@@ -536,7 +536,7 @@ export default function ClosetPage() {
               {cutouts.running
                 ? `Removing backgrounds… ${cutouts.done} done, ${cutouts.pending} to go. Keep this screen open.`
                 : cutouts.problem ||
-                  `${cutouts.pending} ${cutouts.pending === 1 ? "photo can have its" : "photos can have their"} background removed. The first time needs a download of about 60 MB, so Wi-Fi is best.`}
+                  `${cutouts.pending} ${cutouts.pending === 1 ? "photo can have its" : "photos can have their"} background removed. The first time needs a download of about 30 MB, so Wi-Fi is best.`}
             </span>
             {!cutouts.running && cutouts.pending > 0 && (
               <button type="button" className={`${primaryBtn} px-4 py-2 text-xs`} onClick={() => void cutouts.start()}>
