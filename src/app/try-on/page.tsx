@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import Link from "next/link";
 import NavBar from "@/components/NavBar";
+import { shownPhoto } from "@/lib/photos";
 import Icon, { type IconName } from "@/components/Icon";
 import { TONES, type Tone } from "@/lib/labels";
 import { containerCls, h1Cls, linkBtn, mutedCls, pageCls, panelCls, primaryBtn } from "@/lib/ui";
@@ -14,9 +15,11 @@ type Item = {
   type: string | null;
   category: string | null;
   image_path: string | null;
+  cutout_path: string | null;
+  cutout_off: boolean;
 };
 
-type ItemWithUrl = Item & { image_url?: string | null };
+type ItemWithUrl = Item & { image_url?: string | null; cut?: boolean };
 
 type Slot = "top" | "layer" | "bottom" | "shoes";
 
@@ -81,7 +84,7 @@ export default function TryOnPage() {
 
       const { data: rawItems, error: iErr } = await supabase
         .from("items")
-        .select("id,name,type,category,image_path")
+        .select("id,name,type,category,image_path,cutout_path,cutout_off")
         .order("created_at", { ascending: false });
 
       if (iErr) {
@@ -91,11 +94,12 @@ export default function TryOnPage() {
 
       const withUrls: ItemWithUrl[] = await Promise.all(
         (rawItems || []).map(async (it) => {
-          if (!it.image_path) return { ...it, image_url: null };
+          const { path, cut } = shownPhoto(it);
+          if (!path) return { ...it, image_url: null };
           const { data: urlData, error: urlErr } = await supabase.storage
             .from("wardrobe")
-            .createSignedUrl(it.image_path, 60 * 60);
-          return { ...it, image_url: urlErr ? null : urlData?.signedUrl ?? null };
+            .createSignedUrl(path, 60 * 60);
+          return { ...it, image_url: urlErr ? null : urlData?.signedUrl ?? null, cut };
         })
       );
 
@@ -214,7 +218,7 @@ export default function TryOnPage() {
                           }`}
                         >
                           {it.image_url ? (
-                            <img src={it.image_url} alt={it.name} className="h-20 w-full rounded-xl object-cover" />
+                            <img src={it.image_url} alt={it.name} className={`h-20 w-full rounded-xl ${it.cut ? `object-contain p-1 ${TONES[SLOT_TONE[slot]].soft}` : "object-cover"}`} />
                           ) : (
                             <div className={`flex h-20 w-full items-center justify-center rounded-xl ${TONES[SLOT_TONE[slot]].soft}`}>
                               <Icon name={SLOT_ICON[slot]} className="h-6 w-6 opacity-70" />

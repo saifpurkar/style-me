@@ -1,0 +1,4 @@
+silueta.onnx is a reduced-size version of the U-2-Net salient object model.
+
+U-2-Net: https://github.com/xuebinqin/U-2-Net (Apache License 2.0)
+This file as distributed by rembg: https://github.com/danielgatis/rembg (MIT License)

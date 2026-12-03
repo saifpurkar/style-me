@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import NavBar from "@/components/NavBar";
 import { useRouter } from "next/navigation";
-import { uploadItemPhoto } from "@/lib/photos";
+import { shownPhoto, uploadItemPhoto } from "@/lib/photos";
+import { useCutouts, type CutoutChange } from "@/lib/useCutouts";
 import BulkUpload from "@/components/BulkUpload";
 import { OCCASIONS, isSlot, slotOf, type Slot } from "@/lib/outfit";
 import { shrinkToJpegBase64 } from "@/lib/image";
@@ -22,6 +23,8 @@ type Item = {
   brand: string | null;
   created_at: string;
   image_path: string | null;
+  cutout_path: string | null;
+  cutout_off: boolean;
   category: string | null;
   subcategory: string | null;
   occasions: string[] | null;
@@ -30,7 +33,7 @@ type Item = {
   rain_ready: boolean;
 };
 
-type ItemWithUrl = Item & { image_url?: string | null };
+type ItemWithUrl = Item & { image_url?: string | null; cut?: boolean };
 
 const CATEGORIES = ["top", "bottom", "footwear", "accessory"] as const;
 const SUBCATEGORIES = ["headgear", "eyewear", "watch", "bracelet", "belt", "bag", "socks", "other"] as const;
@@ -155,6 +158,7 @@ export default function ClosetPage() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [editWarmth, setEditWarmth] = useState<string>("");
   const [editRainReady, setEditRainReady] = useState(false);
+  const [editOriginal, setEditOriginal] = useState(false);
 
   // Ask the server for tag suggestions for a photo and pre-fill the form with them.
   async function suggestFromPhoto(photo: File) {
@@ -219,19 +223,30 @@ export default function ClosetPage() {
   }, [file]);
 
   async function createSigned(it: Item): Promise<ItemWithUrl> {
-    if (!it.image_path) return { ...it, image_url: null };
+    const { path, cut } = shownPhoto(it);
+    if (!path) return { ...it, image_url: null, cut: false };
     const { data: urlData, error: urlErr } = await supabase
       .storage
       .from("wardrobe")
-      .createSignedUrl(it.image_path, 60 * 60); // 1 hour
-    return { ...it, image_url: urlErr ? null : urlData?.signedUrl ?? null };
+      .createSignedUrl(path, 60 * 60); // 1 hour
+    return { ...it, image_url: urlErr ? null : urlData?.signedUrl ?? null, cut };
   }
+
+  // Backgrounds are removed here, one photo at a time, as new photos appear.
+  const onCutout = useCallback((item: ItemWithUrl, change: CutoutChange) => {
+    void createSigned({ ...item, ...change }).then((updated) =>
+      setItems((current) =>
+        current.map((it) => (it.id === item.id && it.image_path === item.image_path ? { ...it, ...change, image_url: updated.image_url, cut: updated.cut } : it))
+      )
+    );
+  }, []);
+  const cutouts = useCutouts(items, onCutout);
 
   async function loadItems() {
     setStatus("Loading...");
     const { data, error } = await supabase
       .from("items")
-      .select("id,name,type,color_primary,brand,created_at,image_path,category,subcategory,occasions,formality,warmth,rain_ready")
+      .select("id,name,type,color_primary,brand,created_at,image_path,cutout_path,cutout_off,category,subcategory,occasions,formality,warmth,rain_ready")
       .order("created_at", { ascending: false });
 
     if (error) {
@@ -342,16 +357,18 @@ export default function ClosetPage() {
     }
 
     try {
+      const oldCutout = items.find((it) => it.id === targetItemId)?.cutout_path;
       const newPath = await uploadImageForUser(user.id, chosen);
       const { error } = await supabase
         .from("items")
-        .update({ image_path: newPath })
+        .update({ image_path: newPath, cutout_path: null, cutout_off: false })
         .eq("id", targetItemId)
         .eq("user_id", user.id); // RLS safety
 
       if (error) {
         setStatus("Update failed: " + error.message);
       } else {
+        if (oldCutout) await supabase.storage.from("wardrobe").remove([oldCutout]);
         setStatus("Image updated!");
         await loadItems();
       }
@@ -396,6 +413,7 @@ export default function ClosetPage() {
     setEditFormality(it.formality || []);
     setEditWarmth(it.warmth || "");
     setEditRainReady(!!it.rain_ready);
+    setEditOriginal(!!it.cutout_off);
   };
 
   const cancelEdit = () => {
@@ -414,9 +432,10 @@ export default function ClosetPage() {
       setStatus("Delete failed: " + error.message);
       return;
     }
-    if (it.image_path) {
+    const files = [it.image_path, it.cutout_path].filter((p): p is string => !!p);
+    if (files.length) {
       // Best effort: a leftover photo is harmless, so a failure here is not shown.
-      await supabase.storage.from("wardrobe").remove([it.image_path]);
+      await supabase.storage.from("wardrobe").remove(files);
     }
     setConfirmDeleteId(null);
     setStatus(`Deleted "${it.name}".`);
@@ -440,6 +459,7 @@ export default function ClosetPage() {
         formality: editFormality.length ? editFormality : null,
         warmth: editWarmth || null,
         rain_ready: editRainReady,
+        cutout_off: editOriginal,
       })
       .eq("id", itemId)
       .eq("user_id", user.id); // RLS safety
@@ -507,6 +527,23 @@ export default function ClosetPage() {
           <p className="mt-4 rounded-2xl bg-sand px-4 py-2.5 text-sm font-medium text-sand-ink" role="status">
             {status}
           </p>
+        )}
+
+        {/* Background removal: asks once (it is a download), then runs by itself */}
+        {!pickSlot && (cutouts.running || cutouts.pending > 0 || cutouts.problem) && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-mint px-4 py-3 text-sm text-mint-ink" aria-live="polite">
+            <span className="min-w-0 flex-1">
+              {cutouts.running
+                ? `Removing backgrounds… ${cutouts.done} done, ${cutouts.pending} to go. Keep this screen open.`
+                : cutouts.problem ||
+                  `${cutouts.pending} ${cutouts.pending === 1 ? "photo can have its" : "photos can have their"} background removed. The first time needs a download of about 60 MB, so Wi-Fi is best.`}
+            </span>
+            {!cutouts.running && cutouts.pending > 0 && (
+              <button type="button" className={`${primaryBtn} px-4 py-2 text-xs`} onClick={() => void cutouts.start()}>
+                Remove backgrounds
+              </button>
+            )}
+          </div>
         )}
 
         {/* Add many photos at once (not while picking an item for an outfit) */}
@@ -744,7 +781,7 @@ export default function ClosetPage() {
               <div key={it.id} className={`flex flex-col overflow-hidden rounded-3xl bg-white soft-shadow ${editing ? "col-span-2 sm:col-span-3 lg:col-span-2" : ""}`}>
                 <div className={`relative ${editing ? "aspect-[16/9]" : "aspect-[4/5]"} bg-cream`}>
                   {it.image_url ? (
-                    <img src={it.image_url} alt={it.name} className="h-full w-full object-cover" />
+                    <img src={it.image_url} alt={it.name} className={`h-full w-full ${it.cut ? `object-contain p-3 pt-9 ${TONES[tone].soft}` : "object-cover"}`} />
                   ) : (
                     <div className={`flex h-full w-full flex-col items-center justify-center gap-1.5 ${TONES[tone].soft}`}>
                       <Icon name={iconFor(it.category) ?? "closet"} className="h-10 w-10 opacity-80" />
@@ -818,6 +855,13 @@ export default function ClosetPage() {
                           <option key={w} value={w}>{label(w)}</option>
                         ))}
                       </select>
+
+                      {it.image_path && (
+                        <label className="flex items-center gap-2 text-sm font-medium">
+                          <input type="checkbox" className="h-4 w-4 accent-coral" checked={editOriginal} onChange={(e) => setEditOriginal(e.target.checked)} />
+                          Show the original photo (keep its background)
+                        </label>
+                      )}
 
                       <label className="flex items-center gap-2 text-sm font-medium">
                         <input

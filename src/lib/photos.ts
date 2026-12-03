@@ -4,6 +4,13 @@ import { v4 as uuidv4 } from "uuid";
 import { supabase } from "@/lib/supabase";
 import { photoForStorage } from "@/lib/image";
 
+// Which stored picture to show for an item: its cut-out when there is one, unless the
+// user prefers the original.
+export function shownPhoto(item: { image_path: string | null; cutout_path?: string | null; cutout_off?: boolean | null }) {
+  const cut = !!item.image_path && !!item.cutout_path && !item.cutout_off;
+  return { path: cut ? item.cutout_path! : item.image_path, cut };
+}
+
 export async function uploadItemPhoto(userId: string, file: File): Promise<string> {
   const photo = await photoForStorage(file);
   const path = `${userId}/${uuidv4()}.${photo.ext}`;

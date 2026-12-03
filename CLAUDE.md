@@ -43,6 +43,11 @@ Goal: simple, warm, easy to use on a phone, ready for the public. Inspired by ap
 
 `outfit_items` table: `outfit_id`, `item_id`, `slot` — slot is one of: headgear, eyewear, layer, watch, top, bracelet, belt, bottom, footwear, bag
 
+## Background removal
+- Every item photo can have a cut-out: `items.cutout_path` (transparent WebP/PNG next to the original, which is kept) and `items.cutout_off` (show the original instead: the user's choice in Edit details, or nothing clear was found). Use `shownPhoto()` in `src/lib/photos.ts` to pick which to display.
+- It runs on the user's device, free: `public/cutout/worker.js` + the 44 MB `public/cutout/model/silueta.onnx` (U-2-Net, Apache-2.0) on onnxruntime-web (runtime copied into `public/cutout/ort` before dev/build). Logic in `src/lib/cutout.ts`, queue in `src/lib/useCutouts.ts`. It is only run from the Closet screen: one tap the first time (it is a download), then automatic.
+- Do NOT switch to BiRefNet-lite in the browser: it needed 6.7-8.7 GB of memory (tested 2026-12-03).
+
 ## Outfit screen — flat-lay layout order (top to bottom)
 ```
 Headgear

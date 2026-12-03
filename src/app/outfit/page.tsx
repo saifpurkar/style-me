@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import Link from "next/link";
 import NavBar from "@/components/NavBar";
+import { shownPhoto } from "@/lib/photos";
 import Icon, { type IconName } from "@/components/Icon";
 import { TONES, label, occasionTone, type Tone } from "@/lib/labels";
 import { containerCls, fieldCls, h1Cls, h2Cls, linkBtn, mutedCls, outlineBtn, pageCls, panelCls, primaryBtn } from "@/lib/ui";
@@ -49,10 +50,12 @@ import {
 type Item = OutfitItem & {
   name: string;
   image_path: string | null;
+  cutout_path: string | null;
+  cutout_off: boolean;
   created_at: string;
 };
 
-type ItemWithUrl = Item & { image_url?: string | null };
+type ItemWithUrl = Item & { image_url?: string | null; cut?: boolean };
 
 // The outfit is kept in sessionStorage so it survives a trip to the Closet
 // (Choose from Closet) and back. The Closet leaves its pick under PICK_KEY.
@@ -226,7 +229,7 @@ export default function OutfitPage() {
 
       const { data: rawItems, error } = await supabase
         .from("items")
-        .select("id,name,type,category,subcategory,occasions,formality,warmth,rain_ready,image_path,created_at")
+        .select("id,name,type,category,subcategory,occasions,formality,warmth,rain_ready,image_path,cutout_path,cutout_off,created_at")
         .order("created_at", { ascending: false });
 
       if (error) {
@@ -236,11 +239,12 @@ export default function OutfitPage() {
 
       const withUrls: ItemWithUrl[] = await Promise.all(
         (rawItems || []).map(async (it) => {
-          if (!it.image_path) return { ...it, image_url: null };
+          const { path, cut } = shownPhoto(it);
+          if (!path) return { ...it, image_url: null };
           const { data: urlData, error: urlErr } = await supabase.storage
             .from("wardrobe")
-            .createSignedUrl(it.image_path, 60 * 60);
-          return { ...it, image_url: urlErr ? null : urlData?.signedUrl ?? null };
+            .createSignedUrl(path, 60 * 60);
+          return { ...it, image_url: urlErr ? null : urlData?.signedUrl ?? null, cut };
         })
       );
 
@@ -752,7 +756,7 @@ function OutfitCard({
         )}
       </div>
       {item.image_url ? (
-        <img src={item.image_url} alt={item.name} className="mb-1.5 h-28 w-full rounded-xl object-cover" />
+        <img src={item.image_url} alt={item.name} className={`mb-1.5 h-28 w-full rounded-xl ${item.cut ? `object-contain p-1 ${tone.soft}` : "object-cover"}`} />
       ) : (
         <div className={`mb-1.5 flex h-28 w-full items-center justify-center rounded-xl ${tone.soft}`}>
           <Icon name={SLOT_ICON[slot]} className="h-8 w-8 opacity-70" />
