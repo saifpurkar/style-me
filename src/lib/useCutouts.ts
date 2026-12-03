@@ -5,7 +5,7 @@ import { v4 as uuidv4 } from "uuid";
 import { supabase } from "@/lib/supabase";
 import { CutoutUnavailable, cutOut, stopCutoutTool } from "@/lib/cutout";
 
-export type CutoutSource = { id: string; image_path: string | null; cutout_path: string | null; cutout_off: boolean };
+export type CutoutSource = { id: string; image_path: string | null; image_url?: string | null; cutout_path: string | null; cutout_off: boolean };
 export type CutoutChange = { cutout_path: string | null; cutout_off: boolean };
 
 const READY_KEY = "styleme.cutout.ready.v1"; // the user has started it once on this device
@@ -79,7 +79,8 @@ export function useCutouts<T extends CutoutSource>(items: T[], onChange: (item: 
   const waitingList = useCallback(() => {
     const failed = new Set(failedKeys());
     return latest.current.filter(
-      (it) => it.image_path && !it.cutout_path && !it.cutout_off && !failed.has(keyOf(it)) && !finished.current.has(keyOf(it))
+      // image_url is empty when the stored photo can't be opened (for example a lost file).
+      (it) => it.image_path && it.image_url && !it.cutout_path && !it.cutout_off && !failed.has(keyOf(it)) && !finished.current.has(keyOf(it))
     );
   }, []);
 
