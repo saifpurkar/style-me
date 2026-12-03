@@ -265,10 +265,12 @@ export default function OutfitPage() {
 
   const slotInfo = useMemo(() => {
     const info = {} as Record<Slot, { candidates: ItemWithUrl[]; current: ItemWithUrl | undefined }>;
-    // ALL_SLOTS starts with the jacket, so the top can be chosen to suit what goes over it.
+    // ALL_SLOTS starts with the jacket then the top: the top suits what goes over it,
+    // and a tie suits the top.
     for (const slot of ALL_SLOTS) {
-      const over = slot === "top" && !dismissed.includes("layer") ? info.layer.current : undefined;
-      const candidates = candidatesFor(items, slot, occasion, formality, cond, over);
+      const worn =
+        slot === "top" && !dismissed.includes("layer") ? info.layer.current : slot === "tie" ? info.top.current : undefined;
+      const candidates = candidatesFor(items, slot, occasion, formality, cond, worn);
       info[slot] = { candidates, current: chosenItem(items, slot, selection, candidates) };
     }
     return info;
@@ -284,7 +286,8 @@ export default function OutfitPage() {
   const noRainSlots = REQUIRED_SLOTS.filter((slot) => notesFor(slot).rain);
   const dismissedSlots = OPTIONAL_SLOTS.filter((slot) => dismissed.includes(slot) && slotInfo[slot].current);
   // No jacket is being suggested (for example because it is warm), but one can still be added.
-  const canAddJacket = !slotInfo.layer.current && !dismissed.includes("layer") && items.some((it) => slotOf(it) === "layer");
+  const canAdd = (slot: "layer" | "tie") => !slotInfo[slot].current && !dismissed.includes(slot) && items.some((it) => slotOf(it) === slot);
+  const addable = (["layer", ...(showFormality ? (["tie"] as const) : [])] as ("layer" | "tie")[]).filter(canAdd);
 
   const autoSwap = (slot: Slot) => {
     const { candidates, current } = slotInfo[slot];
@@ -435,15 +438,21 @@ export default function OutfitPage() {
               {card("headgear")}
               {card("eyewear")}
               {card("layer")}
-              {canAddJacket && (
-                <button
-                  type="button"
-                  onClick={() => chooseFromCloset("layer")}
-                  className="inline-flex items-center gap-1 rounded-full bg-sky px-3 py-1.5 text-xs font-semibold text-sky-ink"
-                >
-                  <Icon name="add" className="h-3 w-3" strokeWidth={2.6} />
-                  Add a jacket
-                </button>
+              {card("tie")}
+              {addable.length > 0 && (
+                <div className="flex flex-wrap justify-center gap-2">
+                  {addable.map((slot) => (
+                    <button
+                      key={slot}
+                      type="button"
+                      onClick={() => chooseFromCloset(slot)}
+                      className="inline-flex items-center gap-1 rounded-full bg-sky px-3 py-1.5 text-xs font-semibold text-sky-ink"
+                    >
+                      <Icon name="add" className="h-3 w-3" strokeWidth={2.6} />
+                      Add a {label(slot).toLowerCase()}
+                    </button>
+                  ))}
+                </div>
               )}
 
               <div className="flex items-start justify-center gap-2 sm:gap-4">
@@ -498,7 +507,8 @@ export default function OutfitPage() {
 }
 
 const SLOT_ICON: Record<Slot, IconName> = {
-  layer: "top",
+  layer: "jacket",
+  tie: "tie",
   headgear: "accessory",
   eyewear: "accessory",
   watch: "accessory",
@@ -511,6 +521,7 @@ const SLOT_ICON: Record<Slot, IconName> = {
 };
 const SLOT_TONE: Record<Slot, Tone> = {
   layer: "sky",
+  tie: "mint",
   headgear: "mint",
   eyewear: "mint",
   watch: "mint",

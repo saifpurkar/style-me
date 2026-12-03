@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import Link from "next/link";
 import NavBar from "@/components/NavBar";
 import { shownPhoto } from "@/lib/photos";
+import { isJacketType } from "@/lib/outfit";
 import Icon, { type IconName } from "@/components/Icon";
 import { TONES, type Tone } from "@/lib/labels";
 import { containerCls, h1Cls, linkBtn, mutedCls, pageCls, panelCls, primaryBtn } from "@/lib/ui";
@@ -114,7 +115,7 @@ export default function TryOnPage() {
       for (const slot of SLOTS) {
         if (it.category !== SLOT_CATEGORY[slot]) continue;
         // Jackets have their own row; they are not offered as tops.
-        if (it.category === "top" && (it.type === "jacket") !== (slot === "layer")) continue;
+        if (it.category === "top" && isJacketType(it.type) !== (slot === "layer")) continue;
         grouped[slot].push(it);
       }
     }
@@ -237,5 +238,5 @@ export default function TryOnPage() {
   );
 }
 
-const SLOT_ICON: Record<Slot, IconName> = { top: "top", layer: "top", bottom: "bottom", shoes: "footwear" };
+const SLOT_ICON: Record<Slot, IconName> = { top: "top", layer: "jacket", bottom: "bottom", shoes: "footwear" };
 const SLOT_TONE: Record<Slot, Tone> = { top: "sky", layer: "sky", bottom: "lilac", shoes: "peach" };

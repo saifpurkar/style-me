@@ -27,7 +27,12 @@ const Hanger = custom(
 );
 const Pants = custom(<path d="M7 3h10l1.5 18h-5L12 10l-1.5 11h-5L7 3Z M7 8h10" />);
 
+const Jacket = custom(<path d="M8 3 4 5 2.5 12.5 6 13.5V21h12v-7.500l3.500-1L20 5l-4-2-4 6-4-6Z M12 9v12" />);
+const Tie = custom(<path d="M9.5 3h5L13 7l2.500 11-3.500 4-3.500-4L11 7 9.500 3Z M11 7h2" />);
+
 const ICONS = {
+  jacket: Jacket,
+  tie: Tie,
   home: House,
   closet: Hanger,
   outfit: Sparkles,

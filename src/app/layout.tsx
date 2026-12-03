@@ -19,6 +19,8 @@ export const metadata: Metadata = {
 // Colours the phone's status bar to match the app when it is installed.
 export const viewport: Viewport = {
   themeColor: "#fff7ec",
+  // Asks browsers not to force their dark mode onto the cream design.
+  colorScheme: "only light",
   width: "device-width",
   initialScale: 1,
 };

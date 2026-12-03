@@ -4,6 +4,8 @@
 const SPECIAL: Record<string, string> = {
   wfh: "WFH",
   layer: "Jacket",
+  tee: "T-Shirt",
+  blazer: "Suit Jacket",
 };
 
 export function label(value: string): string {

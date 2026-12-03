@@ -36,15 +36,18 @@ Goal: simple, warm, easy to use on a phone, ready for the public. Inspired by ap
 ## Data model conventions
 `items` table — columns to add/confirm:
 - `category`: enum('top','bottom','footwear','accessory')
-- `subcategory`: text, nullable — only used when category='accessory'. Values: 'headgear','eyewear','watch','bracelet','belt','bag','socks','other'
+- `subcategory`: text, nullable — only used when category='accessory'. Values: 'headgear','eyewear','tie','watch','bracelet','belt','bag','socks','other'
 - `occasions`: text[] — allowed values: home, work, wfh, dining, date, casual_hangout, special_event, travel, outdoor, gym (home and gym ignore formality)
 - `formality`: text[] — allowed values: casual, smart_casual, business_casual, formal
-- Jackets: an item with `category`='top' and `type`='jacket' is a layer worn OVER a top (outfit slot `layer`, shown as "Jacket"). It never fills the top slot. The Closet edit form has a "Jacket or blazer" checkbox.
+- Jackets: an item with `category`='top' and `type` jacket, blazer or coat is a layer worn OVER a top (outfit slot `layer`, shown as "Jacket"). It never fills the top slot.
+- Closet sections (`src/lib/wardrobe.ts`): Tops, Jackets, Bottoms, Footwear, Ties, Accessories, each with kinds stored in `type` (free text) or, for accessories, `subcategory`. The database `category` still has only the four values.
+- Ties (`subcategory`='tie', outfit slot `tie`) are suggested only for Business Casual or Formal, with a shirt (not with tees, polos, sweaters, hoodies or kurtas); otherwise "Add a tie" lets the user pick one.
+- The app is light only: `color-scheme: only light` asks browsers not to force dark mode.
 
-`outfit_items` table: `outfit_id`, `item_id`, `slot` — slot is one of: headgear, eyewear, layer, watch, top, bracelet, belt, bottom, footwear, bag
+`outfit_items` table: `outfit_id`, `item_id`, `slot` — slot is one of: headgear, eyewear, layer, tie, watch, top, bracelet, belt, bottom, footwear, bag
 
 ## Try-on
-- User's direction (2026-12-03): no Google or other paid outside try-on service (cost, and photos leaving the app is not considered safe). Build it ourselves. The wish is something close to Google's try-on; the current screen only lays item pictures over the selfie.
+- Wish: something close to Google's try-on; the current screen only lays item pictures over the selfie. Realistic AI try-on is ON HOLD, undecided (2026-12-03). Earlier that day the user preferred our own build over Google (cost, privacy), then asked about using paid Google try-on and charging customers. A test of the open FASHN VTON 1.5 model on the user's PC (RTX 3070 8 GB, ~6 GB download) was proposed and put on hold; its human parser has a non-commercial NVIDIA licence.
 - The mirror takes the selfie's own shape (a fixed 3:4 mirror used to cut off feet).
 
 ## Background removal
@@ -57,6 +60,7 @@ Goal: simple, warm, easy to use on a phone, ready for the public. Inspired by ap
 Headgear
 Eyewear
 Jacket
+Tie
 (Watch)   Top   (Bracelet)
 Belt
 Bottom

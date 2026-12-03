@@ -12,7 +12,8 @@ import { shrinkToJpegBase64 } from "@/lib/image";
 import type { TagSuggestion } from "@/lib/tagging";
 import { chipCls, containerCls, fieldCls, h1Cls, h2Cls, labelCls, linkBtn, mutedCls, outlineBtn, pageCls, panelCls, primaryBtn } from "@/lib/ui";
 import { WARMTH_LEVELS } from "@/lib/weather";
-import { TONES, categoryTone, formalityTone, label, occasionTone, type Tone } from "@/lib/labels";
+import { TONES, formalityTone, label, occasionTone, type Tone } from "@/lib/labels";
+import { SECTIONS, SECTION_NAMES, fieldsFor, kindOf, kindsIn, sectionOf, type Section } from "@/lib/wardrobe";
 import Icon, { iconFor } from "@/components/Icon";
 
 type Item = {
@@ -35,8 +36,7 @@ type Item = {
 
 type ItemWithUrl = Item & { image_url?: string | null; cut?: boolean };
 
-const CATEGORIES = ["top", "bottom", "footwear", "accessory"] as const;
-const SUBCATEGORIES = ["headgear", "eyewear", "watch", "bracelet", "belt", "bag", "socks", "other"] as const;
+const SECTION_TONE: Record<Section, Tone> = { top: "sky", jacket: "sand", bottom: "lilac", footwear: "peach", tie: "mint", accessory: "mint" };
 const FORMALITY = ["casual", "smart_casual", "business_casual", "formal"] as const;
 
 function toggleValue(arr: string[], val: string): string[] {
@@ -53,6 +53,51 @@ function needsTags(it: Item): boolean {
   return !it.warmth;
 }
 
+
+// "Category" and "Type" (or accessory kind) choices, shared by the Add and Edit forms.
+function KindFields({
+  category,
+  type,
+  subcategory,
+  onChange,
+}: {
+  category: string;
+  type: string;
+  subcategory: string;
+  onChange: (next: { category: string; type: string; subcategory: string }) => void;
+}) {
+  const section = sectionOf({ category, type, subcategory }) ?? "top";
+  const kinds = kindsIn(section);
+  const isAccessory = section === "accessory";
+  const kind = isAccessory ? subcategory : type;
+  return (
+    <>
+      <label className="grid gap-1">
+        <span className={labelCls}>Category</span>
+        <select value={section} onChange={(e) => onChange(fieldsFor(e.target.value as Section))} className={fieldCls}>
+          {SECTIONS.map((s) => (
+            <option key={s} value={s}>{SECTION_NAMES[s].one}</option>
+          ))}
+        </select>
+      </label>
+      {kinds.length > 0 && (
+        <label className="grid gap-1">
+          <span className={labelCls}>{isAccessory ? "Accessory kind" : "Type"}</span>
+          <select
+            value={kinds.includes(kind) ? kind : ""}
+            onChange={(e) => onChange(isAccessory ? { category, type, subcategory: e.target.value } : { category, type: e.target.value, subcategory })}
+            className={fieldCls}
+          >
+            <option value="" disabled>Choose one</option>
+            {kinds.map((k) => (
+              <option key={k} value={k}>{label(k)}</option>
+            ))}
+          </select>
+        </label>
+      )}
+    </>
+  );
+}
 
 // A group of tap-to-select pills (instead of tiny checkboxes).
 function PillGroup({
@@ -113,7 +158,8 @@ export default function ClosetPage() {
 
   // Closet filters, and the "add many photos" panel
   const [query, setQuery] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState<"all" | (typeof CATEGORIES)[number]>("all");
+  const [sectionFilter, setSectionFilter] = useState<"all" | Section>("all");
+  const [kindFilter, setKindFilter] = useState<string | null>(null);
   const [onlyNeedsTags, setOnlyNeedsTags] = useState(false);
   const [showBulk, setShowBulk] = useState(false);
   const [showForm, setShowForm] = useState(false);
@@ -386,12 +432,26 @@ export default function ClosetPage() {
   const slotItems = pickSlot ? items.filter((it) => slotOf(it) === pickSlot) : items;
   const visibleItems = slotItems.filter((it) => {
     if (needle && !it.name.toLowerCase().includes(needle)) return false;
-    if (!pickSlot && categoryFilter !== "all" && it.category !== categoryFilter) return false;
+    if (!pickSlot && sectionFilter !== "all" && sectionOf(it) !== sectionFilter) return false;
+    if (!pickSlot && kindFilter && kindOf(it) !== kindFilter) return false;
     if (onlyNeedsTags && !needsTags(it)) return false;
     return true;
   });
   const needsTagsCount = slotItems.filter(needsTags).length;
-  const filtering = needle !== "" || (!pickSlot && categoryFilter !== "all") || onlyNeedsTags;
+  const filtering = needle !== "" || (!pickSlot && sectionFilter !== "all") || onlyNeedsTags;
+  const inSection = sectionFilter === "all" ? [] : items.filter((it) => sectionOf(it) === sectionFilter);
+
+  // The Add and Edit forms choose a category and type together.
+  const setKindFields = (next: { category: string; type: string; subcategory: string }) => {
+    setCategory(next.category);
+    setType(next.type);
+    setSubcategory(next.subcategory);
+  };
+  const setEditKindFields = (next: { category: string; type: string; subcategory: string }) => {
+    setEditCategory(next.category);
+    setEditType(next.type);
+    setEditSubcategory(next.subcategory);
+  };
 
   const pickItem = (it: ItemWithUrl) => {
     if (!pickSlot) return;
@@ -477,7 +537,13 @@ export default function ClosetPage() {
   const detailsSummary =
     occasions.length || formality.length
       ? [
-          label(category) + (category === "accessory" && subcategory ? ` · ${label(subcategory)}` : ""),
+          [
+            SECTION_NAMES[sectionOf({ category, type, subcategory }) ?? "top"].one,
+            kindOf({ category, type, subcategory }),
+          ]
+            .filter((part): part is string => !!part)
+            .map((part, i) => (i ? label(part) : part))
+            .join(" · "),
           occasions.map(label).join(", "),
           formality.map(label).join(", "),
         ]
@@ -641,42 +707,9 @@ export default function ClosetPage() {
 
             {showDetails && (
               <>
-            <label className="grid gap-1">
-              <span className={labelCls}>Type</span>
-              <select value={type} onChange={(e) => setType(e.target.value)} className={fieldCls}>
-                {["shirt", "tee", "pants", "shorts", "shoes", "jacket", "hoodie", "accessory"].map((t) => (
-                  <option key={t} value={t}>{label(t)}</option>
-                ))}
-              </select>
-            </label>
+            <KindFields category={category} type={type} subcategory={subcategory} onChange={setKindFields} />
 
-            <label className="grid gap-1">
-              <span className={labelCls}>Category</span>
-              <select
-                value={category}
-                onChange={(e) => {
-                  setCategory(e.target.value);
-                  setSubcategory("");
-                }}
-                className={fieldCls}
-              >
-                {CATEGORIES.map((c) => (
-                  <option key={c} value={c}>{label(c)}</option>
-                ))}
-              </select>
-            </label>
-
-            {category === "accessory" ? (
-              <label className="grid gap-1">
-                <span className={labelCls}>Accessory kind</span>
-                <select value={subcategory} onChange={(e) => setSubcategory(e.target.value)} className={fieldCls}>
-                  <option value="">Choose one</option>
-                  {SUBCATEGORIES.map((s) => (
-                    <option key={s} value={s}>{label(s)}</option>
-                  ))}
-                </select>
-              </label>
-            ) : (
+            {category !== "accessory" && (
               <label className="grid gap-1">
                 <span className={labelCls}>Warmth</span>
                 <select value={warmth} onChange={(e) => setWarmth(e.target.value)} className={fieldCls}>
@@ -740,18 +773,22 @@ export default function ClosetPage() {
                 className={`${fieldCls} pl-11`}
               />
             </div>
-            <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div className="flex flex-wrap gap-2">
               {!pickSlot &&
-                (["all", ...CATEGORIES] as const).map((c) => (
+                (["all", ...SECTIONS] as const).map((c) => (
                   <button
                     key={c}
                     type="button"
-                    aria-pressed={categoryFilter === c}
-                    onClick={() => setCategoryFilter(c)}
-                    className={`${filterPill} ${categoryFilter === c ? "bg-ink text-white" : "bg-white text-ink/70 hover:text-ink"}`}
+                    aria-pressed={sectionFilter === c}
+                    onClick={() => {
+                      setSectionFilter(c);
+                      setKindFilter(null);
+                    }}
+                    className={`${filterPill} ${sectionFilter === c ? "bg-ink text-white" : "bg-white text-ink/70 hover:text-ink"}`}
                   >
                     <Icon name={iconFor(c) ?? "all"} className="h-4 w-4" />
-                    {c === "all" ? "All" : label(c)}
+                    {c === "all" ? "All" : SECTION_NAMES[c].many}
+                    <span className="text-xs opacity-60">{c === "all" ? items.length : items.filter((it) => sectionOf(it) === c).length}</span>
                   </button>
                 ))}
               <button
@@ -764,6 +801,26 @@ export default function ClosetPage() {
                 Needs details ({needsTagsCount})
               </button>
             </div>
+            {!pickSlot && sectionFilter !== "all" && kindsIn(sectionFilter).length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {kindsIn(sectionFilter).map((k) => {
+                  const on = kindFilter === k;
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => setKindFilter(on ? null : k)}
+                      className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                        on ? TONES[SECTION_TONE[sectionFilter]].solid : TONES[SECTION_TONE[sectionFilter]].soft
+                      }`}
+                    >
+                      {label(k)} <span className="opacity-60">{inSection.filter((it) => kindOf(it) === k).length}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {filtering && (
               <p className="text-xs text-ink/50">
                 Showing {visibleItems.length} of {slotItems.length}
@@ -775,7 +832,9 @@ export default function ClosetPage() {
         {/* Items grid */}
         <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {visibleItems.map((it) => {
-            const tone = categoryTone(it.category);
+            const section = sectionOf(it);
+            const tone: Tone = section ? SECTION_TONE[section] : "plain";
+            const kind = kindOf(it);
             const editing = editingId === it.id;
             return (
               <div key={it.id} className={`flex flex-col overflow-hidden rounded-3xl bg-white soft-shadow ${editing ? "col-span-2 sm:col-span-3 lg:col-span-2" : ""}`}>
@@ -784,14 +843,14 @@ export default function ClosetPage() {
                     <img src={it.image_url} alt={it.name} className={`h-full w-full ${it.cut ? `object-contain p-3 pt-9 ${TONES[tone].soft}` : "object-cover"}`} />
                   ) : (
                     <div className={`flex h-full w-full flex-col items-center justify-center gap-1.5 ${TONES[tone].soft}`}>
-                      <Icon name={iconFor(it.category) ?? "closet"} className="h-10 w-10 opacity-80" />
+                      <Icon name={iconFor(section) ?? "closet"} className="h-10 w-10 opacity-80" />
                       <span className="text-xs font-semibold opacity-70">No photo yet</span>
                     </div>
                   )}
-                  {it.category && (
+                  {section && (
                     <span className={`absolute left-2 top-2 ${chipCls} ${TONES[tone].soft}`}>
-                      <Icon name={iconFor(it.category) ?? "all"} className="h-3 w-3" />
-                      {label(it.category)}
+                      <Icon name={iconFor(section) ?? "all"} className="h-3 w-3" />
+                      {SECTION_NAMES[section].one}
                     </span>
                   )}
                   {needsTags(it) && (
@@ -802,52 +861,14 @@ export default function ClosetPage() {
                 <div className="flex flex-1 flex-col p-3">
                   <div className="truncate text-sm font-bold">{it.name}</div>
                   <div className="mt-0.5 truncate text-xs text-ink/55">
-                    {[label(it.type), it.subcategory ? label(it.subcategory) : null, it.warmth ? label(it.warmth) : null, it.rain_ready ? "Rain-ready" : null]
+                    {[kind ? label(kind) : section ? SECTION_NAMES[section].one : "Not sorted yet", it.warmth ? label(it.warmth) : null, it.rain_ready ? "Rain-ready" : null]
                       .filter(Boolean)
                       .join(" · ")}
                   </div>
 
                   {editing ? (
                     <div className="mt-3 grid gap-3 border-t border-line pt-3">
-                      <select
-                        value={editCategory}
-                        onChange={(e) => {
-                          setEditCategory(e.target.value);
-                          setEditSubcategory("");
-                        }}
-                        className={fieldCls}
-                        aria-label="Category"
-                      >
-                        {CATEGORIES.map((c) => (
-                          <option key={c} value={c}>{label(c)}</option>
-                        ))}
-                      </select>
-
-                      {editCategory === "top" && (
-                        <label className="flex items-center gap-2 text-sm font-medium">
-                          <input
-                            type="checkbox"
-                            className="h-4 w-4 accent-coral"
-                            checked={editType === "jacket"}
-                            onChange={(e) => setEditType(e.target.checked ? "jacket" : it.type === "jacket" ? "shirt" : it.type)}
-                          />
-                          Jacket or blazer (worn over a top)
-                        </label>
-                      )}
-
-                      {editCategory === "accessory" && (
-                        <select
-                          value={editSubcategory}
-                          onChange={(e) => setEditSubcategory(e.target.value)}
-                          className={fieldCls}
-                          aria-label="Accessory kind"
-                        >
-                          <option value="">Accessory kind</option>
-                          {SUBCATEGORIES.map((s) => (
-                            <option key={s} value={s}>{label(s)}</option>
-                          ))}
-                        </select>
-                      )}
+                      <KindFields category={editCategory} type={editType} subcategory={editSubcategory} onChange={setEditKindFields} />
 
                       <select value={editWarmth} onChange={(e) => setEditWarmth(e.target.value)} className={fieldCls} aria-label="Warmth">
                         <option value="">Warmth not set</option>

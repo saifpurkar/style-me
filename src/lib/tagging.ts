@@ -5,9 +5,15 @@ import { FORMALITY, OCCASIONS } from "@/lib/outfit";
 import { WARMTH_LEVELS } from "@/lib/weather";
 
 // "type" is the older free-form field on items; these are the choices on the form.
-export const ITEM_TYPES = ["shirt", "tee", "pants", "shorts", "shoes", "jacket", "hoodie", "accessory"] as const;
+export const ITEM_TYPES = [
+  "shirt", "tee", "polo", "sweater", "sweatshirt", "hoodie", "kurta",
+  "jacket", "blazer", "coat",
+  "pants", "jeans", "joggers", "sweatpants", "shorts", "pyjama",
+  "shoes", "sneakers", "boots", "sandals",
+  "accessory",
+] as const;
 export const ITEM_CATEGORIES = ["top", "bottom", "footwear", "accessory"] as const;
-export const ITEM_SUBCATEGORIES = ["headgear", "eyewear", "watch", "bracelet", "belt", "bag", "socks", "other"] as const;
+export const ITEM_SUBCATEGORIES = ["headgear", "eyewear", "tie", "watch", "bracelet", "belt", "bag", "socks", "other"] as const;
 
 export const TagSuggestionSchema = z.object({
   name: z.string().describe("Short item name, colour first, at most 4 words, e.g. 'Navy Polo' or 'White Leather Sneakers'"),
@@ -32,9 +38,14 @@ category:
 - footwear: any shoes, boots, sneakers, sandals
 - accessory: hats and caps, eyewear, watches, bracelets, belts, bags, socks and anything else worn as an extra
 
-subcategory: only for accessories (headgear, eyewear, watch, bracelet, belt, bag, socks, other). Use null for everything else.
+subcategory: only for accessories (headgear, eyewear, tie, watch, bracelet, belt, bag, socks, other). Neckties and bow ties are tie. Use null for everything else.
 
-type: the closest of shirt, tee, pants, shorts, shoes, jacket, hoodie. Use accessory for accessories. Use jacket only for outer layers worn over another top: jackets, coats, blazers, suit jackets, waistcoats. Sweatshirts and hoodies are hoodie; sweaters and kurtas are shirt; polos are tee.
+type: the closest kind.
+- tops: tee (t-shirts), polo (collared knit polo shirts), shirt (button-up shirts), sweater (knitted), sweatshirt (no hood), hoodie (with a hood), kurta (Indian traditional tops)
+- layers worn over a top: jacket, blazer (blazers, suit jackets, waistcoats, Nehru jackets), coat
+- bottoms: pants (casual, chino, dress and suit trousers), jeans, joggers (tapered, cuffed ankles), sweatpants, shorts (including gym shorts), pyjama (Indian pyjama or churidar, sleep bottoms)
+- footwear: shoes (formal shoes and loafers), sneakers, boots, sandals
+- accessory: every accessory
 
 occasions: choose every occasion the item would realistically be worn for, from home, work, wfh, dining, date, casual_hangout, special_event, travel, outdoor, gym. Use home only for clear loungewear or sleepwear. Use gym only for athletic or workout wear. Be selective: a few honest choices beat listing everything.
 
@@ -53,9 +64,9 @@ name: a short, plain name with the colour first, at most 4 words. Do not include
 If the photo is unclear, still give your best honest answer rather than leaving fields empty.`;
 
 const TYPES_BY_CATEGORY: Record<(typeof ITEM_CATEGORIES)[number], readonly (typeof ITEM_TYPES)[number][]> = {
-  top: ["shirt", "tee", "jacket", "hoodie"],
-  bottom: ["pants", "shorts"],
-  footwear: ["shoes"],
+  top: ["shirt", "tee", "polo", "sweater", "sweatshirt", "hoodie", "kurta", "jacket", "blazer", "coat"],
+  bottom: ["pants", "jeans", "joggers", "sweatpants", "shorts", "pyjama"],
+  footwear: ["shoes", "sneakers", "boots", "sandals"],
   accessory: ["accessory"],
 };
 

@@ -15,9 +15,15 @@ export function usesFormality(occasion: Occasion): boolean {
 export const REQUIRED_SLOTS = ["top", "bottom", "footwear"] as const;
 export type RequiredSlot = (typeof REQUIRED_SLOTS)[number];
 
+// Item types that are worn over a top.
+export const JACKET_TYPES = ["jacket", "blazer", "coat"] as const;
+export function isJacketType(type: string | null | undefined): boolean {
+  return !!type && (JACKET_TYPES as readonly string[]).includes(type);
+}
+
 // An accessory's slot comes from its subcategory. 'socks' and 'other' have no
 // flat-lay slot, so they never appear in an outfit.
-export const ACCESSORY_SLOTS = ["headgear", "eyewear", "watch", "bracelet", "belt", "bag"] as const;
+export const ACCESSORY_SLOTS = ["headgear", "eyewear", "tie", "watch", "bracelet", "belt", "bag"] as const;
 export type AccessorySlot = (typeof ACCESSORY_SLOTS)[number];
 
 // Optional slots can be removed from an outfit: the jacket ("layer") worn over the
@@ -59,7 +65,7 @@ export type Selection = Partial<Record<Slot, string>>;
 
 export function slotOf(item: OutfitItem): Slot | null {
   // A jacket is worn over a top, so it never fills the top slot.
-  if (item.category === "top") return item.type === "jacket" ? "layer" : "top";
+  if (item.category === "top") return isJacketType(item.type) ? "layer" : "top";
   if (item.category === "bottom" || item.category === "footwear") return item.category;
   if (item.category === "accessory" && item.subcategory && isAccessorySlot(item.subcategory)) {
     return item.subcategory;
@@ -121,19 +127,28 @@ function narrowLayer<T extends OutfitItem>(matching: T[], formal: boolean, cond:
   return cond.wet ? light.filter((it) => it.rain_ready) : [];
 }
 
+// A tie is only suggested for dressed-up outfits, and not with a top it can't be worn with.
+const TIELESS_TOPS = ["tee", "polo", "sweater", "sweatshirt", "hoodie", "kurta"];
+function tieFits(occasion: Occasion, formality: Formality, top?: OutfitItem): boolean {
+  if (!usesFormality(occasion) || (formality !== "business_casual" && formality !== "formal")) return false;
+  return !(top?.type && TIELESS_TOPS.includes(top.type));
+}
+
 // Every item that fits this slot and the chosen occasion/formality, in the order given,
-// narrowed by the weather when conditions are given.
+// narrowed by the weather when conditions are given. "worn" is the related garment
+// already chosen: the jacket when picking a top, the top when picking a tie.
 export function candidatesFor<T extends OutfitItem>(
   items: T[],
   slot: Slot,
   occasion: Occasion,
   formality: Formality,
   cond: Conditions | null = null,
-  over?: OutfitItem
+  worn?: OutfitItem
 ): T[] {
   const matching = items.filter((it) => slotOf(it) === slot && matchesFilter(it, occasion, formality));
   if (slot === "layer") return narrowLayer(matching, usesFormality(occasion) && formality === "formal", cond);
-  return narrow(matching, slot, cond, over).pool;
+  if (slot === "tie") return tieFits(occasion, formality, worn) ? matching : [];
+  return narrow(matching, slot, cond, worn).pool;
 }
 
 // Where the weather couldn't be honoured for a slot, so the screen can say so.
@@ -186,15 +201,18 @@ export function randomizeSelection<T extends OutfitItem>(
   cond: Conditions | null = null
 ): Selection {
   const next: Selection = {};
-  let over: T | undefined;
+  let jacket: T | undefined;
+  let top: T | undefined;
   for (const slot of ALL_SLOTS) {
-    const candidates = candidatesFor(items, slot, occasion, formality, cond, slot === "top" ? over : undefined);
+    const worn = slot === "top" ? jacket : slot === "tie" ? top : undefined;
+    const candidates = candidatesFor(items, slot, occasion, formality, cond, worn);
     if (candidates.length === 0) continue;
     const showing = chosenItem(items, slot, current, candidates);
     const options = candidates.length > 1 ? candidates.filter((c) => c.id !== showing?.id) : candidates;
     const picked = options[Math.floor(rng() * options.length)];
     next[slot] = picked.id;
-    if (slot === "layer") over = picked;
+    if (slot === "layer") jacket = picked;
+    if (slot === "top") top = picked;
   }
   return next;
 }
