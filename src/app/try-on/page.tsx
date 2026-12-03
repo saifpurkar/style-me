@@ -150,12 +150,9 @@ export default function TryOnPage() {
             {selfieUrl ? (
               <>
                 <div className="mirror-frame mx-auto w-full max-w-sm">
-                  <div className="mirror-glass relative aspect-[3/4] w-full">
-                    <img
-                      src={selfieUrl}
-                      alt="Your selfie"
-                      className="absolute inset-0 h-full w-full object-cover"
-                    />
+                  {/* The mirror takes the photo's own shape, so nothing (like feet) is trimmed off. */}
+                  <div className="mirror-glass relative w-full">
+                    <img src={selfieUrl} alt="Your selfie" className="block h-auto w-full" />
                     {selectedItems.map(({ slot, item }) => (
                       <img
                         key={slot}
