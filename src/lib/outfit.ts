@@ -57,6 +57,8 @@ export type OutfitItem = {
   formality: string[] | null;
   warmth?: string | null;
   rain_ready?: boolean | null;
+  // On a suit jacket: the trousers that belong with it.
+  pairs_with?: string | null;
 };
 
 // The item the user has explicitly picked for a slot (by id). Slots without an
@@ -176,6 +178,12 @@ export function chosenItem<T extends OutfitItem>(items: T[], slot: Slot, selecti
   return candidates[0];
 }
 
+// The trousers that make a suit with this jacket, if any.
+export function suitBottom<T extends OutfitItem>(items: T[], jacket: OutfitItem | undefined): T | undefined {
+  if (!jacket?.pairs_with) return undefined;
+  return items.find((it) => it.id === jacket.pairs_with && slotOf(it) === "bottom");
+}
+
 // Auto-swap: the next candidate after the current one, wrapping around. If the
 // current item isn't one of the candidates, start from the first.
 export function nextCandidate<T extends { id: string }>(candidates: T[], currentId: string | undefined): T | undefined {
@@ -206,10 +214,12 @@ export function randomizeSelection<T extends OutfitItem>(
   for (const slot of ALL_SLOTS) {
     const worn = slot === "top" ? jacket : slot === "tie" ? top : undefined;
     const candidates = candidatesFor(items, slot, occasion, formality, cond, worn);
-    if (candidates.length === 0) continue;
+    if (candidates.length === 0 && !(slot === "bottom" && suitBottom(items, jacket))) continue;
     const showing = chosenItem(items, slot, current, candidates);
     const options = candidates.length > 1 ? candidates.filter((c) => c.id !== showing?.id) : candidates;
-    const picked = options[Math.floor(rng() * options.length)];
+    // A suit stays together: its own trousers go with its jacket.
+    const partner = slot === "bottom" ? suitBottom(items, jacket) : undefined;
+    const picked = partner ?? options[Math.floor(rng() * options.length)];
     next[slot] = picked.id;
     if (slot === "layer") jacket = picked;
     if (slot === "top") top = picked;

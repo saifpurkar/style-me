@@ -32,6 +32,7 @@ type Item = {
   formality: string[] | null;
   warmth: string | null;
   rain_ready: boolean;
+  pairs_with: string | null;
 };
 
 type ItemWithUrl = Item & { image_url?: string | null; cut?: boolean };
@@ -205,6 +206,7 @@ export default function ClosetPage() {
   const [editWarmth, setEditWarmth] = useState<string>("");
   const [editRainReady, setEditRainReady] = useState(false);
   const [editOriginal, setEditOriginal] = useState(false);
+  const [editPair, setEditPair] = useState("");
 
   // Ask the server for tag suggestions for a photo and pre-fill the form with them.
   async function suggestFromPhoto(photo: File) {
@@ -292,7 +294,7 @@ export default function ClosetPage() {
     setStatus("Loading...");
     const { data, error } = await supabase
       .from("items")
-      .select("id,name,type,color_primary,brand,created_at,image_path,cutout_path,cutout_off,category,subcategory,occasions,formality,warmth,rain_ready")
+      .select("id,name,type,color_primary,brand,created_at,image_path,cutout_path,cutout_off,category,subcategory,occasions,formality,warmth,rain_ready,pairs_with")
       .order("created_at", { ascending: false });
 
     if (error) {
@@ -474,6 +476,7 @@ export default function ClosetPage() {
     setEditWarmth(it.warmth || "");
     setEditRainReady(!!it.rain_ready);
     setEditOriginal(!!it.cutout_off);
+    setEditPair(it.pairs_with || "");
   };
 
   const cancelEdit = () => {
@@ -520,6 +523,9 @@ export default function ClosetPage() {
         warmth: editWarmth || null,
         rain_ready: editRainReady,
         cutout_off: editOriginal,
+        // Only a jacket records its suit trousers.
+        pairs_with:
+          sectionOf({ category: editCategory, type: editType, subcategory: editSubcategory }) === "jacket" ? editPair || null : null,
       })
       .eq("id", itemId)
       .eq("user_id", user.id); // RLS safety
@@ -840,7 +846,7 @@ export default function ClosetPage() {
               <div key={it.id} className={`flex flex-col overflow-hidden rounded-3xl bg-white soft-shadow ${editing ? "col-span-2 sm:col-span-3 lg:col-span-2" : ""}`}>
                 <div className={`relative ${editing ? "aspect-[16/9]" : "aspect-[4/5]"} bg-cream`}>
                   {it.image_url ? (
-                    <img src={it.image_url} alt={it.name} className={`h-full w-full ${it.cut ? `object-contain p-3 pt-9 ${TONES[tone].soft}` : "object-cover"}`} />
+                    <img src={it.image_url} alt={it.name} className={`absolute inset-0 h-full w-full ${it.cut ? `object-contain p-3 pt-9 ${TONES[tone].soft}` : "object-cover"}`} />
                   ) : (
                     <div className={`flex h-full w-full flex-col items-center justify-center gap-1.5 ${TONES[tone].soft}`}>
                       <Icon name={iconFor(section) ?? "closet"} className="h-10 w-10 opacity-80" />
@@ -865,10 +871,27 @@ export default function ClosetPage() {
                       .filter(Boolean)
                       .join(" · ")}
                   </div>
+                  {section === "jacket" && items.some((b) => b.id === it.pairs_with) && (
+                    <div className="mt-0.5 truncate text-xs font-semibold text-sand-ink">
+                      Suit with {items.find((b) => b.id === it.pairs_with)!.name}
+                    </div>
+                  )}
 
                   {editing ? (
                     <div className="mt-3 grid gap-3 border-t border-line pt-3">
                       <KindFields category={editCategory} type={editType} subcategory={editSubcategory} onChange={setEditKindFields} />
+
+                      {sectionOf({ category: editCategory, type: editType, subcategory: editSubcategory }) === "jacket" && (
+                        <label className="grid gap-1">
+                          <span className={labelCls}>Suit trousers (if this jacket is part of a suit)</span>
+                          <select value={editPair} onChange={(e) => setEditPair(e.target.value)} className={fieldCls}>
+                            <option value="">Not part of a suit</option>
+                            {items.filter((b) => sectionOf(b) === "bottom").map((b) => (
+                              <option key={b.id} value={b.id}>{b.name}</option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
 
                       <select value={editWarmth} onChange={(e) => setEditWarmth(e.target.value)} className={fieldCls} aria-label="Warmth">
                         <option value="">Warmth not set</option>

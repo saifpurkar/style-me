@@ -23,6 +23,7 @@ import {
   nextCandidate,
   randomizeSelection,
   slotOf,
+  suitBottom,
   usesFormality,
   weatherNotes,
   type OptionalSlot,
@@ -101,6 +102,8 @@ export default function OutfitPage() {
   const [dismissed, setDismissed] = useState<OptionalSlot[]>([]);
   const [menuSlot, setMenuSlot] = useState<Slot | null>(null);
   const [hydrated, setHydrated] = useState(false);
+  // A jacket just chosen from the Closet; once items load, its suit trousers follow it.
+  const [pickedJacket, setPickedJacket] = useState<string | null>(null);
 
   // Weather
   const [place, setPlace] = useState<Place | null>(null);
@@ -190,6 +193,7 @@ export default function OutfitPage() {
         if (isSlot(pick.slot) && typeof pick.itemId === "string") {
           nextSelection = { ...nextSelection, [pick.slot]: pick.itemId };
           nextDismissed = nextDismissed.filter((s) => s !== pick.slot);
+          if (pick.slot === "layer") setPickedJacket(pick.itemId);
         }
       }
 
@@ -229,7 +233,7 @@ export default function OutfitPage() {
 
       const { data: rawItems, error } = await supabase
         .from("items")
-        .select("id,name,type,category,subcategory,occasions,formality,warmth,rain_ready,image_path,cutout_path,cutout_off,created_at")
+        .select("id,name,type,category,subcategory,occasions,formality,warmth,rain_ready,pairs_with,image_path,cutout_path,cutout_off,created_at")
         .order("created_at", { ascending: false });
 
       if (error) {
@@ -271,7 +275,10 @@ export default function OutfitPage() {
       const worn =
         slot === "top" && !dismissed.includes("layer") ? info.layer.current : slot === "tie" ? info.top.current : undefined;
       const candidates = candidatesFor(items, slot, occasion, formality, cond, worn);
-      info[slot] = { candidates, current: chosenItem(items, slot, selection, candidates) };
+      // Suit trousers go with their jacket, unless other trousers were chosen on purpose.
+      const partner =
+        slot === "bottom" && !selection.bottom && !dismissed.includes("layer") ? suitBottom(items, info.layer.current) : undefined;
+      info[slot] = { candidates, current: partner ?? chosenItem(items, slot, selection, candidates) };
     }
     return info;
     // cond is rebuilt each render, so depend on what it is made of
@@ -289,10 +296,23 @@ export default function OutfitPage() {
   const canAdd = (slot: "layer" | "tie") => !slotInfo[slot].current && !dismissed.includes(slot) && items.some((it) => slotOf(it) === slot);
   const addable = (["layer", ...(showFormality ? (["tie"] as const) : [])] as ("layer" | "tie")[]).filter(canAdd);
 
+  // Changing to a suit jacket lets its trousers follow.
+  const releaseBottom = (jacket: ItemWithUrl | undefined) => {
+    if (suitBottom(items, jacket)) setSelection((s) => ({ ...s, bottom: undefined }));
+  };
+
+  useEffect(() => {
+    if (!pickedJacket || items.length === 0) return;
+    releaseBottom(items.find((it) => it.id === pickedJacket));
+    setPickedJacket(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pickedJacket, items]);
+
   const autoSwap = (slot: Slot) => {
     const { candidates, current } = slotInfo[slot];
     const next = nextCandidate(candidates, current?.id);
     if (next) setSelection((s) => ({ ...s, [slot]: next.id }));
+    if (next && slot === "layer") releaseBottom(next);
     setMenuSlot(null);
   };
 

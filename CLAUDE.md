@@ -42,6 +42,7 @@ Goal: simple, warm, easy to use on a phone, ready for the public. Inspired by ap
 - Jackets: an item with `category`='top' and `type` jacket, blazer or coat is a layer worn OVER a top (outfit slot `layer`, shown as "Jacket"). It never fills the top slot.
 - Closet sections (`src/lib/wardrobe.ts`): Tops, Jackets, Bottoms, Footwear, Ties, Accessories, each with kinds stored in `type` (free text) or, for accessories, `subcategory`. The database `category` still has only the four values.
 - Ties (`subcategory`='tie', outfit slot `tie`) are suggested only for Business Casual or Formal, with a shirt (not with tees, polos, sweaters, hoodies or kurtas); otherwise "Add a tie" lets the user pick one.
+- Suits: a jacket's `items.pairs_with` names its trousers (set in the jacket's Edit details). The outfit wears them with that jacket unless other trousers are chosen on purpose.
 - The app is light only: `color-scheme: only light` asks browsers not to force dark mode.
 
 `outfit_items` table: `outfit_id`, `item_id`, `slot` — slot is one of: headgear, eyewear, layer, tie, watch, top, bracelet, belt, bottom, footwear, bag
