@@ -2,8 +2,9 @@
 
 import { useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { uploadItemPhoto } from "@/lib/photos";
-import { shrinkToJpegBase64 } from "@/lib/image";
+import { uploadPreparedPhoto } from "@/lib/photos";
+import { photoForStorage } from "@/lib/image";
+import { suggestTags } from "@/lib/suggest";
 import type { TagSuggestion } from "@/lib/tagging";
 import { outlineBtn, panelCls, primaryBtn } from "@/lib/ui";
 
@@ -11,47 +12,15 @@ type RowStatus = "queued" | "working" | "done" | "needs-tags" | "failed";
 type Row = { id: number; file: File; status: RowStatus; note: string };
 
 const MAX_FILES = 200;
+// Opening several large photos at once is more than some phones can manage.
 const PARALLEL = 3;
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const PARALLEL_ON_PHONES = 1;
+const onPhone = () => window.matchMedia("(pointer: coarse)").matches;
 
 // "IMG_2041.jpg" -> "IMG 2041", used only when the AI can't name the item.
 function nameFromFile(fileName: string): string {
   const base = fileName.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
   return (base || "New item").slice(0, 60);
-}
-
-type SuggestResult = { suggestion?: TagSuggestion; why?: string; systemic?: boolean };
-
-async function suggest(file: File, token: string): Promise<SuggestResult> {
-  let image: string;
-  try {
-    image = await shrinkToJpegBase64(file);
-  } catch {
-    return { why: "This photo couldn't be read for suggestions." };
-  }
-
-  for (let attempt = 0; attempt < 2; attempt++) {
-    let res: Response;
-    try {
-      res = await fetch("/api/suggest-tags", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ image, mediaType: "image/jpeg" }),
-      });
-    } catch {
-      return { why: "Couldn't reach the AI service." };
-    }
-    const json = await res.json().catch(() => ({}));
-    if (res.ok) return { suggestion: json.suggestion as TagSuggestion };
-    if (res.status === 429 && attempt === 0) {
-      await sleep(4000); // busy: wait a moment and try once more
-      continue;
-    }
-    // 401/503 mean the AI side is unavailable for everyone, so stop asking for the rest.
-    return { why: json.error ?? "AI suggestions failed.", systemic: res.status === 401 || res.status === 503 };
-  }
-  return { why: "AI suggestions were busy." };
 }
 
 const STATUS_LABEL: Record<RowStatus, string> = {
@@ -62,7 +31,7 @@ const STATUS_LABEL: Record<RowStatus, string> = {
   failed: "Not saved",
 };
 
-export default function BulkUpload({ onDone }: { onDone: () => void }) {
+export default function BulkUpload({ onDone, onBusy }: { onDone: () => void; onBusy: (busy: boolean) => void }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const aiUnavailable = useRef<string>("");
   const [rows, setRows] = useState<Row[]>([]);
@@ -92,14 +61,17 @@ export default function BulkUpload({ onDone }: { onDone: () => void }) {
   }
 
   async function processRow(row: Row, userId: string, token: string) {
-    update(row.id, { status: "working", note: "Looking at the photo…" });
+    update(row.id, { status: "working", note: "Preparing the photo…" });
+    // The full-size photo is opened once; the AI gets a copy made from the smaller one.
+    const photo = await photoForStorage(row.file);
+    update(row.id, { note: "Looking at the photo…" });
 
     let suggestion: TagSuggestion | undefined;
     let why = "";
     if (aiUnavailable.current) {
       why = aiUnavailable.current;
     } else {
-      const result = await suggest(row.file, token);
+      const result = await suggestTags(photo.body, token);
       suggestion = result.suggestion;
       why = result.why ?? "";
       if (result.systemic) aiUnavailable.current = why;
@@ -108,7 +80,7 @@ export default function BulkUpload({ onDone }: { onDone: () => void }) {
     update(row.id, { note: "Saving…" });
     let imagePath: string;
     try {
-      imagePath = await uploadItemPhoto(userId, row.file);
+      imagePath = await uploadPreparedPhoto(userId, photo);
     } catch (err) {
       update(row.id, { status: "failed", note: err instanceof Error ? err.message : "Upload failed." });
       return;
@@ -139,10 +111,11 @@ export default function BulkUpload({ onDone }: { onDone: () => void }) {
       return;
     }
 
+    const fullSize = photo.problem ? ` Kept at full size (${photo.problem}).` : "";
     if (suggestion) {
-      update(row.id, { status: "done", note: `${suggestion.name} · ${suggestion.category}` });
+      update(row.id, { status: "done", note: `${suggestion.name} · ${suggestion.category}${fullSize}` });
     } else {
-      update(row.id, { status: "needs-tags", note: why || "No suggestion. Add tags in the closet." });
+      update(row.id, { status: "needs-tags", note: (why || "No suggestion.") + fullSize });
     }
   }
 
@@ -156,6 +129,7 @@ export default function BulkUpload({ onDone }: { onDone: () => void }) {
     if (queue.length === 0) return;
 
     setRunning(true);
+    onBusy(true);
     setMessage("");
     aiUnavailable.current = "";
 
@@ -170,10 +144,14 @@ export default function BulkUpload({ onDone }: { onDone: () => void }) {
         }
       }
     };
-    await Promise.all(Array.from({ length: Math.min(PARALLEL, queue.length) }, worker));
-
-    setRunning(false);
-    onDone();
+    const atOnce = onPhone() ? PARALLEL_ON_PHONES : PARALLEL;
+    try {
+      await Promise.all(Array.from({ length: Math.min(atOnce, queue.length) }, worker));
+    } finally {
+      setRunning(false);
+      onBusy(false);
+      onDone();
+    }
   }
 
   const finished = rows.filter((r) => r.status === "done" || r.status === "needs-tags" || r.status === "failed").length;
@@ -186,7 +164,7 @@ export default function BulkUpload({ onDone }: { onDone: () => void }) {
       <h2 className="text-lg font-bold">Add many photos</h2>
       <p className="text-sm text-ink/70">
         Choose as many photos as you like, one item per photo. Each is tagged by AI and saved to your closet. If the AI
-        can&apos;t tag one, it is still saved and marked so you can find it with the &quot;Needs details&quot; filter.
+        can&apos;t tag one, it is still saved, and you can ask the AI again later. Keep this screen open while it works.
       </p>
 
       <label className="flex items-center gap-2 text-sm font-medium">

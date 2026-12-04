@@ -2,7 +2,7 @@
 // shrunk first so the free 1 GB storage lasts.
 import { v4 as uuidv4 } from "uuid";
 import { supabase } from "@/lib/supabase";
-import { photoForStorage } from "@/lib/image";
+import { photoForStorage, type StoredPhoto } from "@/lib/image";
 
 // Which stored picture to show for an item: its cut-out when there is one, unless the
 // user prefers the original.
@@ -12,7 +12,10 @@ export function shownPhoto(item: { image_path: string | null; cutout_path?: stri
 }
 
 export async function uploadItemPhoto(userId: string, file: File): Promise<string> {
-  const photo = await photoForStorage(file);
+  return uploadPreparedPhoto(userId, await photoForStorage(file));
+}
+
+export async function uploadPreparedPhoto(userId: string, photo: StoredPhoto): Promise<string> {
   const path = `${userId}/${uuidv4()}.${photo.ext}`;
 
   const { error } = await supabase.storage.from("wardrobe").upload(path, photo.body, {

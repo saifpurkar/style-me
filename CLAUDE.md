@@ -75,6 +75,7 @@ Bottom
 - If a *required* slot has no matching item, show which slot is missing rather than a blank or broken state. Accessory slots with no match are simply omitted, no message needed.
 
 ## Add Item flow
+- Photo preparation (`src/lib/image.ts`) tries two ways of opening a photo and retries once; Bulk upload does one photo at a time on phones, pauses background removal meanwhile, and shows why a photo stayed full size. Pieces saved without details get a "Fill in with AI" button (`FillDetails.tsx`). The 2026-12-03 phone failure was never reproduced, so its cause is unproven.
 - Offer both "Take Photo" and "Upload from Library" — not one or the other.
 - Tag fields (category, subcategory, occasion, formality) should eventually be AI-suggested and pre-filled, editable before save. Manual-only is fine until the AI tagging step is built.
 

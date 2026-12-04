@@ -62,7 +62,8 @@ async function makeCutout(item: CutoutSource): Promise<CutoutChange> {
   return change;
 }
 
-export function useCutouts<T extends CutoutSource>(items: T[], onChange: (item: T, change: CutoutChange) => void) {
+// "paused" holds cut-outs back while photos are being added, which needs the memory.
+export function useCutouts<T extends CutoutSource>(items: T[], onChange: (item: T, change: CutoutChange) => void, paused = false) {
   const [ready, setReady] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [running, setRunning] = useState(false);
@@ -75,6 +76,8 @@ export function useCutouts<T extends CutoutSource>(items: T[], onChange: (item: 
   const finished = useRef(new Set<string>());
   const latest = useRef(items);
   latest.current = items;
+  const held = useRef(paused);
+  held.current = paused;
 
   const waitingList = useCallback(() => {
     const failed = new Set(failedKeys());
@@ -116,7 +119,7 @@ export function useCutouts<T extends CutoutSource>(items: T[], onChange: (item: 
     write(READY_KEY, "1");
     setReady(true);
     try {
-      for (let next = waitingList()[0]; next && alive.current; next = waitingList()[0]) {
+      for (let next = waitingList()[0]; next && alive.current && !held.current; next = waitingList()[0]) {
         const key = keyOf(next);
         write(TRYING_KEY, key);
         try {
@@ -152,10 +155,10 @@ export function useCutouts<T extends CutoutSource>(items: T[], onChange: (item: 
 
   // After the first time, new photos are done automatically.
   useEffect(() => {
-    if (!loaded || !ready || running || pending === 0) return;
+    if (!loaded || !ready || running || paused || pending === 0) return;
     const saver = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
     if (!saver) void start();
-  }, [loaded, ready, running, pending, attempt, start]);
+  }, [loaded, ready, running, paused, pending, attempt, start]);
 
   return { pending, running, done, problem, start };
 }

@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { shownPhoto, uploadItemPhoto } from "@/lib/photos";
 import { useCutouts, type CutoutChange } from "@/lib/useCutouts";
 import BulkUpload from "@/components/BulkUpload";
+import FillDetails from "@/components/FillDetails";
 import { OCCASIONS, isSlot, slotOf, type Slot } from "@/lib/outfit";
 import { shrinkToJpegBase64 } from "@/lib/image";
 import type { TagSuggestion } from "@/lib/tagging";
@@ -288,7 +289,11 @@ export default function ClosetPage() {
       )
     );
   }, []);
-  const cutouts = useCutouts(items, onCutout);
+  // True while photos are being added or filled in by the AI.
+  const [uploading, setUploading] = useState(false);
+  const [filling, setFilling] = useState(false);
+  const adding = uploading || filling;
+  const cutouts = useCutouts(items, onCutout, adding);
 
   async function loadItems() {
     setStatus("Loading...");
@@ -602,7 +607,7 @@ export default function ClosetPage() {
         )}
 
         {/* Background removal: asks once (it is a download), then runs by itself */}
-        {!pickSlot && (cutouts.running || cutouts.pending > 0 || cutouts.problem) && (
+        {!pickSlot && !adding && (cutouts.running || cutouts.pending > 0 || cutouts.problem) && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-mint px-4 py-3 text-sm text-mint-ink" aria-live="polite">
             <span className="min-w-0 flex-1">
               {cutouts.running
@@ -619,7 +624,12 @@ export default function ClosetPage() {
         )}
 
         {/* Add many photos at once (not while picking an item for an outfit) */}
-        {!pickSlot && showBulk && <BulkUpload onDone={loadItems} />}
+        {!pickSlot && showBulk && <BulkUpload onDone={loadItems} onBusy={setUploading} />}
+
+        {/* A second go for pieces the AI couldn't tag when they were added */}
+        {!pickSlot && !uploading && (
+          <FillDetails items={items.filter((it) => !it.category && it.image_url)} onDone={loadItems} onBusy={setFilling} />
+        )}
 
         {/* Add Item form (hidden while picking an item for an outfit) */}
         {!pickSlot && showForm && (
